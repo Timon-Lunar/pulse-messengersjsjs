@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#202c33">
+<title>Pulse — мессенджер</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="authScreen" class="auth-wrap hidden">
+  <div class="auth-card">
+    <img src="icon.png" alt="Pulse">
+    <h1>Pulse</h1>
+    <p class="sub">Регистрация и вход по номеру телефона</p>
+    <form id="authStep1">
+      <div class="field"><label for="regName">Ваше имя</label><input id="regName" maxlength="30" placeholder="Иван Петров" autocomplete="name"></div>
+      <div class="field"><label for="regPhone">Номер телефона</label><input id="regPhone" type="tel" maxlength="20" placeholder="+7 900 000-00-00" autocomplete="tel"></div>
+      <div class="field"><label for="regEmail">Почта Google — на неё придёт код</label><input id="regEmail" type="email" maxlength="100" placeholder="name@gmail.com" autocomplete="email"></div>
+      <div class="err" id="authErr"></div>
+      <button class="btn" id="sendCodeBtn">Получить код</button>
+    </form>
+    <form id="authStep2" class="hidden">
+      <div class="sent-to" id="sentTo"></div>
+      <div class="field"><label for="regCode">Код из письма</label><input id="regCode" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code"></div>
+      <div class="err" id="authErr2"></div>
+      <button class="btn" id="verifyBtn">Подтвердить</button>
+      <button class="link" type="button" id="backToStep1">← Изменить данные / отправить снова</button>
+    </form>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <aside>
+    <div class="me-bar">
+      <div class="avatar md" id="meAvatar"></div>
+      <div class="who"><b id="meName"></b><span id="mePhone"></span></div>
+      <button class="icon-btn" id="newGroupBtn" title="Новая группа">👥</button>
+      <button class="icon-btn" id="newChatBtn" title="Новый чат">✎</button>
+      <button class="icon-btn" id="logoutBtn" title="Выйти">⏻</button>
+    </div>
+    <div class="list" id="chatList"></div>
+  </aside>
+  <main id="chat-pane">
+    <div id="empty-state">
+      <img src="icon.png" alt="">
+      <div style="text-align:center"><b style="font-size:17px;color:#e9edef">Добро пожаловать в Pulse</b><br><span style="font-size:13px">Выберите чат слева или начните новый ✎</span></div>
+    </div>
+    <div id="chat-view" class="hidden">
+      <div class="chat-header">
+        <button class="icon-btn" id="backBtn" title="Назад">←</button>
+        <div class="avatar md" id="chAvatar"></div>
+        <div class="who"><b id="chName"></b><span id="chStatus"></span></div>
+        <button class="icon-btn" id="audioCallBtn" title="Аудиозвонок">📞</button>
+        <button class="icon-btn" id="videoCallBtn" title="Видеозвонок">🎥</button>
+      </div>
+      <div id="messages"></div>
+      <div id="progress" class="hidden"></div>
+      <div class="bot-note hidden" id="botNote">Сообщения помощнику обрабатывает сторонний ИИ-сервис. Не отправляйте сюда пароли и личные данные.</div>
+      <div class="input-bar">
+        <button class="icon-btn" id="attachBtn" title="Прикрепить">📎</button>
+        <input type="text" id="msgInput" maxlength="4000" placeholder="Сообщение…" autocomplete="off">
+        <button class="send-btn" id="sendBtn" title="Отправить">➤</button>
+        <div class="attach-menu hidden" id="attachMenu">
+          <button data-act="media"><span class="mi">🖼️</span> Фото или видео</button>
+          <button data-act="file"><span class="mi">📄</span> Файл</button>
+          <button data-act="circle"><span class="mi">⭕</span> Кружок</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal hidden" id="circleModal">
+  <div class="modal-card" style="text-align:center">
+    <h2>⭕ Кружок</h2>
+    <video id="circleVideo" autoplay muted playsinline></video>
+    <div class="circle-timer" id="circleTimer"></div>
+    <div class="row-btns">
+      <button class="btn secondary" id="circleCancel">Отмена</button>
+      <button class="btn" id="circleRecBtn">● Записать</button>
+      <button class="btn hidden" id="circleSend">Отправить ➤</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="groupModal">
+  <div class="modal-card">
+    <h2>👥 Новая группа</h2>
+    <div class="field"><label for="groupName">Название группы</label><input id="groupName" maxlength="40" placeholder="Например: Семья"></div>
+    <label style="font-size:12px;color:#8696a0">Участники</label>
+    <div id="groupContacts"></div>
+    <div class="row-btns">
+      <button class="btn secondary" id="groupCancel">Отмена</button>
+      <button class="btn" id="groupCreate">Создать</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="contactsModal">
+  <form class="modal-card" id="newChatForm">
+    <h2>✎ Новый чат</h2>
+    <div class="field"><label for="findPhone">Номер телефона собеседника</label><input id="findPhone" type="tel" maxlength="20" placeholder="+7 900 000-00-00"></div>
+    <div class="err" id="findErr"></div>
+    <div class="row-btns">
+      <button class="btn secondary" type="button" id="findCancel">Отмена</button>
+      <button class="btn">Открыть чат</button>
+    </div>
+  </form>
+</div>
+
+<div id="viewer" class="hidden">
+  <img id="viewerImg" alt="фото">
+  <a id="viewerLink" download>Скачать</a>
+  <button class="btn secondary" id="viewerClose" style="max-width:200px">Закрыть</button>
+</div>
+
+<div id="callOverlay" class="hidden">
+  <video id="remoteVideo" autoplay playsinline></video>
+  <video id="localVideo" class="hidden" autoplay muted playsinline></video>
+  <div class="avatar xl" id="callAvatar"></div>
+  <div class="cname" id="callName"></div>
+  <div class="cstatus" id="callStatus"></div>
+  <div id="callTimer" class="hidden">00:00</div>
+  <div class="call-controls">
+    <button id="acceptBtn" class="accept hidden" title="Принять">📞</button>
+    <button id="muteBtn" title="Микрофон">🎙️</button>
+    <button id="camBtn" title="Камера">📷</button>
+    <button id="flipBtn" title="Переключить камеру">🔄</button>
+    <button id="endCallBtn" class="end" title="Завершить">📵</button>
+  </div>
+</div>
+
+<input type="file" id="mediaInput" accept="image/*,video/*" multiple hidden>
+<input type="file" id="fileInput" multiple hidden>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

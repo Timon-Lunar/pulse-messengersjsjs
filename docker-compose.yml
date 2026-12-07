@@ -1,0 +1,20 @@
+services:
+  pulse:
+    build: ./server
+    env_file: ./server/.env
+    environment:
+      PORT: "3000"
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+      DEV_SHOW_CODE: "0"
+    volumes: [pulse-data:/data]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN:?Укажите DOMAIN} --to pulse:3000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy-data:/data]
+    restart: unless-stopped
+volumes:
+  pulse-data:
+  caddy-data:
