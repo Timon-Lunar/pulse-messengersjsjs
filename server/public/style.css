@@ -147,3 +147,39 @@ aside{width:min(100%,360px);min-width:280px;background:#111b21;border-right:1px 
 .call-controls{flex-wrap:wrap;justify-content:center}
 .call-controls button.accept{background:#00a884;color:#fff}
 .err{text-align:left}
+
+
+/* ---------- Нижняя навигация, профиль и статусы ---------- */
+.bottom-nav{position:fixed;z-index:30;left:0;right:0;bottom:0;min-height:64px;padding:7px 12px calc(7px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;gap:8px;background:#172229;border-top:1px solid #29363e}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:12px;background:transparent;color:#9aaab2;font-size:11px;cursor:pointer;min-height:48px}
+.nav-item span{font-size:21px;line-height:1.1}.nav-item b{font-size:11px;font-weight:600}.nav-item.active{color:#25d366;background:#20352f}
+.app{padding-bottom:68px}.list{padding-bottom:12px}
+.feature-screen{position:fixed;z-index:20;inset:0 0 calc(64px + env(safe-area-inset-bottom));overflow-y:auto;background:#0b141a;padding:20px 16px 24px;overscroll-behavior:contain}
+.feature-header{max-width:560px;margin:0 auto 18px}.feature-header h2{font-size:22px;margin-bottom:5px}.feature-header span,.muted{color:#8696a0;font-size:13px}
+.profile-card{max-width:480px;margin:0 auto;background:#172229;border:1px solid #26343c;border-radius:18px;padding:20px}
+.profile-avatar-wrap{width:128px;height:128px;margin:0 auto 8px;position:relative}.profile-avatar-wrap .avatar{width:120px;height:120px;overflow:hidden;background-size:cover;background-position:center}
+.avatar.photo{color:transparent!important;background-repeat:no-repeat;background-size:cover;background-position:center}
+.avatar-edit{position:absolute;right:0;bottom:2px;width:38px;height:38px;display:grid;place-items:center;background:#00a884;border:3px solid #172229;border-radius:50%;font-size:17px;cursor:pointer}
+.profile-card>.muted{text-align:center;margin-bottom:22px}.profile-card .field{margin-bottom:16px}.profile-card .field input,.profile-card textarea,.status-compose textarea{width:100%;background:#25343c;border:1px solid #34454e;border-radius:10px;padding:12px;color:#e9edef;font:inherit;font-size:15px;outline:none;resize:vertical}.profile-card .field input:focus,.profile-card textarea:focus{border-color:#00a884}
+.username-input{display:flex;align-items:center;background:#25343c;border:1px solid #34454e;border-radius:10px;padding-left:12px;color:#00c99a}.username-input input{border:0!important;background:transparent!important;padding-left:5px!important}.profile-card small{display:block;color:#8696a0;font-size:11px;margin-top:5px}
+.account-info{border-top:1px solid #2b3a42;margin:20px 0;padding-top:12px}.account-info div{display:flex;flex-direction:column;gap:4px;padding:8px 0}.account-info span{color:#8696a0;font-size:12px}.account-info b{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.status-compose{max-width:560px;margin:0 auto 16px;display:flex;align-items:center;gap:12px;padding:14px;background:#172229;border-radius:14px}.status-compose-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.status-compose-text b{font-size:14px}.status-compose-text span{font-size:12px;color:#8696a0}.status-add{width:40px;height:40px;border:0;border-radius:50%;background:#00a884;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.status-list{max-width:560px;margin:0 auto}.status-section-title{color:#8696a0;font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding:12px 4px 8px}.status-row{display:flex;align-items:center;gap:12px;padding:11px 8px;border-bottom:1px solid #1e2b32;cursor:pointer}.status-ring{width:52px;height:52px;border-radius:50%;padding:3px;border:2px solid #00a884;flex-shrink:0}.status-ring.seen{border-color:#65747c}.status-ring .avatar{width:100%;height:100%;font-size:16px}.status-row-main{flex:1;min-width:0}.status-row-main b{display:block;font-size:14px}.status-row-main span{display:block;color:#8696a0;font-size:12px;margin-top:4px}.status-empty{max-width:560px;margin:20px auto;color:#8696a0;text-align:center;font-size:13px;line-height:1.5;padding:20px}
+#statusPreview img,#statusPreview video{display:block;max-width:100%;max-height:220px;margin:0 auto 12px;border-radius:12px}#statusCaption{width:100%;background:#2a3942;border:1px solid #34454e;border-radius:10px;padding:12px;color:#e9edef;font:inherit;resize:vertical}
+#statusViewer{z-index:90}.status-viewer-card{position:relative;width:min(94vw,560px);max-height:88dvh;display:flex;flex-direction:column;gap:12px;background:#101b22;border-radius:18px;padding:18px;overflow:auto}.status-viewer-close{align-self:flex-end;background:#293941;border:0;color:#fff;border-radius:50%;width:36px;height:36px;font-size:24px}.status-viewer-owner{font-size:14px;font-weight:600}.status-viewer-media{display:block;max-width:100%;max-height:65dvh;object-fit:contain;margin:auto}.status-viewer-card img,.status-viewer-card video{max-width:100%;max-height:65dvh;object-fit:contain;display:block;margin:auto;border-radius:10px}.status-viewer-views{color:#8696a0;font-size:12px}
+@media(max-width:640px){.app{padding-bottom:calc(64px + env(safe-area-inset-bottom))}.app.chat-open{padding-bottom:0}.app.chat-open .bottom-nav{display:none}.app.chat-open #chat-pane{height:100dvh}.feature-screen{inset:0 0 calc(64px + env(safe-area-inset-bottom))}.app:not(.chat-open) aside{padding-bottom:0}.app:not(.chat-open) #chat-pane{display:none}}
+
+
+/* ---------- Этап 2: расширенная переписка ---------- */
+.reply-bar{display:flex;align-items:center;gap:10px;padding:7px 12px;background:#1a2b31;border-left:3px solid #00a884;color:#dce5e8;font-size:12px}
+.reply-bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reply-bar button{border:0;background:transparent;color:#aab8bf;font-size:22px;padding:0 6px}
+.reply-quote{display:flex;flex-direction:column;gap:2px;border-left:3px solid #53bdeb;background:#0002;border-radius:4px;padding:5px 7px;margin-bottom:5px;font-size:12px;max-width:100%;overflow:hidden}
+.reply-quote b{color:#8ed8f3}.reply-quote span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d5e0e4}
+.deleted-message{font-style:italic;color:#aab8bf;font-size:13px}
+.message-actions{display:flex;justify-content:flex-end;gap:3px;margin-top:3px;opacity:.82}
+.message-actions button{border:0;border-radius:8px;background:#ffffff12;color:#dce5e8;min-width:28px;min-height:26px;font-size:15px}
+.reactions{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.reactions span{background:#ffffff18;border:1px solid #ffffff20;border-radius:12px;padding:2px 6px;font-size:14px}
+#voiceBtn{flex-shrink:0;width:40px;height:40px;border-radius:50%;background:#2a3942;color:#e9edef}
+#groupSettingsBtn{flex-shrink:0}
+@media(max-width:640px){.message-actions{opacity:1}.message-actions button{min-width:32px;min-height:30px}.reply-bar{padding-bottom:8px}}

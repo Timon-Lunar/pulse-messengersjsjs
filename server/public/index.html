@@ -54,15 +54,18 @@
         <button class="icon-btn" id="backBtn" title="Назад">←</button>
         <div class="avatar md" id="chAvatar"></div>
         <div class="who"><b id="chName"></b><span id="chStatus"></span></div>
+        <button class="icon-btn hidden" id="groupSettingsBtn" title="Настройки группы">⚙️</button>
         <button class="icon-btn" id="audioCallBtn" title="Аудиозвонок">📞</button>
         <button class="icon-btn" id="videoCallBtn" title="Видеозвонок">🎥</button>
       </div>
       <div id="messages"></div>
       <div id="progress" class="hidden"></div>
       <div class="bot-note hidden" id="botNote">Сообщения помощнику обрабатывает сторонний ИИ-сервис. Не отправляйте сюда пароли и личные данные.</div>
+      <div id="replyBar" class="reply-bar hidden"><span id="replyPreview"></span><button id="cancelReply" aria-label="Отменить ответ">×</button></div>
       <div class="input-bar">
         <button class="icon-btn" id="attachBtn" title="Прикрепить">📎</button>
         <input type="text" id="msgInput" maxlength="4000" placeholder="Сообщение…" autocomplete="off">
+        <button class="icon-btn" id="voiceBtn" title="Записать голосовое">🎙️</button>
         <button class="send-btn" id="sendBtn" title="Отправить">➤</button>
         <div class="attach-menu hidden" id="attachMenu">
           <button data-act="media"><span class="mi">🖼️</span> Фото или видео</button>
@@ -72,8 +75,35 @@
       </div>
     </div>
   </main>
+  <section id="profileScreen" class="feature-screen hidden">
+    <div class="feature-header"><h2>Профиль</h2><span>Ваш аккаунт Pulse</span></div>
+    <div class="profile-card">
+      <div class="profile-avatar-wrap"><div class="avatar xl" id="profileAvatar"></div><label class="avatar-edit" for="avatarInput" title="Сменить фото">📷</label><input id="avatarInput" type="file" accept="image/*" class="hidden"></div>
+      <p class="muted">Фото профиля</p>
+      <div class="field"><label for="profileName">Имя</label><input id="profileName" maxlength="30" autocomplete="name"></div>
+      <div class="field"><label for="profileUsername">Никнейм</label><div class="username-input"><span>@</span><input id="profileUsername" maxlength="24" placeholder="username" autocapitalize="none"></div><small>3–24 символа: латиница, цифры и подчёркивание</small></div>
+      <div class="field"><label for="profileAbout">О себе</label><textarea id="profileAbout" maxlength="139" rows="3" placeholder="Расскажите немного о себе"></textarea></div>
+      <div class="account-info"><div><span>Телефон</span><b id="profilePhone"></b></div><div><span>Электронная почта</span><b id="profileEmail"></b></div></div>
+      <button class="btn" id="saveProfileBtn">Сохранить изменения</button>
+      <div class="err" id="profileErr"></div>
+    </div>
+  </section>
+  <section id="statusesScreen" class="feature-screen hidden">
+    <div class="feature-header"><h2>Статусы</h2><span>Фото и видео исчезают через 24 часа</span></div>
+    <div class="status-compose" id="myStatusCompose"><div class="avatar md" id="statusMyAvatar"></div><div class="status-compose-text"><b>Мой статус</b><span>Поделитесь фото или коротким видео</span></div><button class="status-add" id="addStatusBtn" aria-label="Добавить статус">＋</button></div>
+    <input id="statusInput" type="file" accept="image/*,video/*" class="hidden">
+    <div id="statusList" class="status-list"></div>
+    <div id="statusEmpty" class="status-empty">Пока нет обновлений. Опубликуйте первый статус или дождитесь публикаций контактов.</div>
+  </section>
+  <nav class="bottom-nav" id="bottomNav" aria-label="Основная навигация">
+    <button class="nav-item active" data-tab="chats"><span>▤</span><b>Чаты</b></button>
+    <button class="nav-item" data-tab="statuses"><span>◉</span><b>Статусы</b></button>
+    <button class="nav-item" data-tab="profile"><span>●</span><b>Профиль</b></button>
+  </nav>
 </div>
 
+<div class="modal hidden" id="statusViewer"><div class="status-viewer-card"><button class="status-viewer-close" id="statusViewerClose">×</button><div class="status-viewer-owner" id="statusViewerOwner"></div><div id="statusViewerMedia"></div><div id="statusViewerCaption"></div><div class="status-viewer-views" id="statusViewerViews"></div></div></div>
+<div class="modal hidden" id="statusCaptionModal"><div class="modal-card"><h2>Новый статус</h2><div id="statusPreview"></div><div class="field"><label for="statusCaption">Подпись (необязательно)</label><textarea id="statusCaption" maxlength="500" rows="3" placeholder="Добавьте подпись"></textarea></div><div class="row-btns"><button class="btn secondary" id="statusCancel">Отмена</button><button class="btn" id="statusPublish">Опубликовать</button></div></div></div>
 <div class="modal hidden" id="circleModal">
   <div class="modal-card" style="text-align:center">
     <h2>⭕ Кружок</h2>
@@ -89,8 +119,9 @@
 
 <div class="modal hidden" id="groupModal">
   <div class="modal-card">
-    <h2>👥 Новая группа</h2>
+    <h2 id="groupModalTitle">👥 Новая группа</h2>
     <div class="field"><label for="groupName">Название группы</label><input id="groupName" maxlength="40" placeholder="Например: Семья"></div>
+    <div class="field"><label for="groupAvatarInput">Аватар группы</label><input id="groupAvatarInput" type="file" accept="image/*"><small class="muted">Необязательно, можно выбрать при редактировании.</small></div>
     <label style="font-size:12px;color:#8696a0">Участники</label>
     <div id="groupContacts"></div>
     <div class="row-btns">
@@ -103,7 +134,7 @@
 <div class="modal hidden" id="contactsModal">
   <form class="modal-card" id="newChatForm">
     <h2>✎ Новый чат</h2>
-    <div class="field"><label for="findPhone">Номер телефона собеседника</label><input id="findPhone" type="tel" maxlength="20" placeholder="+7 900 000-00-00"></div>
+    <div class="field"><label for="findPhone">Номер телефона или никнейм</label><input id="findPhone" type="text" maxlength="40" placeholder="+7 900 000-00-00 или @username" autocomplete="off"></div>
     <div class="err" id="findErr"></div>
     <div class="row-btns">
       <button class="btn secondary" type="button" id="findCancel">Отмена</button>

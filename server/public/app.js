@@ -4,7 +4,7 @@ const show = (sel, on = true) => $(sel).classList.toggle('hidden', !on);
 const CLIENT = Math.random().toString(36).slice(2, 12);
 const rand = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-let me = null, users = {}, chats = {}, ice = [], maxFileMb = 50, activeId = null, events = null, retryTimer = null;
+let me = null, users = {}, chats = {}, statuses = [], ice = [], maxFileMb = 50, activeId = null, events = null, retryTimer = null, pendingStatusFile = null, replyTarget = null, groupEditId = null, voiceRecorder = null, voiceChunks = [], voiceStream = null, voiceChatId = null, voiceCancel = false;
 
 /* ---------------- Вспомогательное ---------------- */
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -34,8 +34,10 @@ function showAuth() {
   if (events) { events.close(); events = null; }
   clearTimeout(retryTimer);
   cleanupCall(); closeCircle();
+  if (voiceRecorder?.state === 'recording') { voiceCancel = true; $('#voiceBtn').disabled = true; voiceRecorder.stop(); voiceStream?.getTracks().forEach(t => t.stop()); voiceStream = null; }
+  replyTarget = null; show('#replyBar', false);
   document.querySelectorAll('.modal,#viewer').forEach(m => m.classList.add('hidden'));
-  $('#messages').innerHTML = ''; $('#chatList').innerHTML = ''; $('#msgInput').value = '';
+  $('#messages').innerHTML = ''; $('#chatList').innerHTML = ''; $('#msgInput').value = ''; $('#voiceBtn').textContent = '🎙️';
   $('#appScreen').classList.remove('chat-open');
   show('#appScreen', false); show('#chat-view', false); show('#empty-state'); show('#authScreen');
   show('#authStep1'); show('#authStep2', false);
@@ -66,8 +68,10 @@ $('#backToStep1').onclick = () => { show('#authStep2', false); show('#authStep1'
 /* ---------------- Загрузка данных и события ---------------- */
 async function refresh() {
   const s = await api('/api/state');
-  me = s.me; ice = s.ice; maxFileMb = s.maxFileMb;
+  me = s.me; ice = s.ice; maxFileMb = s.maxFileMb; statuses = s.statuses || [];
+  renderProfile();
   s.users.forEach(u => users[u.id] = u);
+  renderStatuses();
   for (const c of s.chats) {
     const old = chats[c.id];
     if (old && old.messages.length) {
@@ -80,7 +84,7 @@ async function refresh() {
   }
   show('#authScreen', false); show('#appScreen');
   $('#meName').textContent = me.name; $('#mePhone').textContent = me.phone;
-  paintAvatar('#meAvatar', me.name, me.color);
+  paintUserAvatar('#meAvatar', me);
   renderChatList();
   if (activeId && chats[activeId]) { renderHeader(); renderMessages(); markRead(); }
 }
@@ -91,12 +95,17 @@ function connect() {
   const on = (name, fn) => events.addEventListener(name, e => me && fn(JSON.parse(e.data)));
   on('ready', () => refresh().catch(() => {}));
   on('message', ({ chatId, message }) => addMessage(chatId, message));
-  on('chat', ({ chat, users: list }) => { list.forEach(u => users[u.id] = u); chats[chat.id] ||= chat; renderChatList(); });
+  on('chat', ({ chat, users: list }) => { list.forEach(u => users[u.id] = u); chats[chat.id] = { ...chats[chat.id], ...chat, messages: chats[chat.id]?.messages || chat.messages }; renderChatList(); if (activeId === chat.id) renderHeader(); });
+  on('chat-removed', ({ chatId }) => { delete chats[chatId]; if (activeId === chatId) closeChat(); renderChatList(); });
+  on('message-update', ({ chatId, message }) => { const c = chats[chatId]; if (!c) return; const i = c.messages.findIndex(m => m.id === message.id); if (i >= 0) c.messages[i] = message; else c.messages.push(message); if (chatId === activeId) { document.querySelector(`#messages [data-id=\"${CSS.escape(message.id)}\"]`)?.remove(); renderMessages(); } renderChatList(); });
   on('read', ({ chatId, userId, seq }) => {
     const c = chats[chatId]; if (!c) return;
     c.read[userId] = seq; renderChatList(); if (chatId === activeId) renderMessages();
   });
-  on('presence', ({ userId, online }) => { if (users[userId]) users[userId].online = online; if (activeId) renderHeader(); });
+  on('presence', ({ userId, online, lastSeen }) => { if (users[userId]) { users[userId].online = online; if (lastSeen) users[userId].lastSeen = lastSeen; } if (activeId) renderHeader(); renderChatList(); });
+  on('profile', u => { users[u.id] = { ...users[u.id], ...u }; if (me?.id === u.id) { me = { ...me, ...u }; renderProfile(); } renderChatList(); renderStatuses(); });
+  on('status', ({ status }) => { statuses = statuses.filter(x => x.id !== status.id).concat(status); renderStatuses(); });
+  on('status-view', ({ statusId, views }) => { const st = statuses.find(x => x.id === statusId); if (st) { st.views = views; renderStatuses(); } });
   on('typing', ({ chatId, userId }) => showTyping(chatId, userId));
   on('signal', onSignal);
   events.onerror = () => {
@@ -129,14 +138,15 @@ function info(c) {
   const p = peerOf(c);
   return { name: p.name, color: p.color, status: (p.online ? 'в сети' : 'не в сети') + ' · ' + (p.phone || '') };
 }
-function paintAvatar(sel, name, color, icon) { $(sel).textContent = icon || initials(name); $(sel).style.background = color; }
+function paintAvatar(sel, name, color, icon) { const el = $(sel); el.textContent = icon || initials(name); el.style.background = color; el.style.backgroundImage = ''; el.classList.remove('photo'); }
+function paintUserAvatar(sel, u) { const el = $(sel); paintAvatar(sel, u.name, u.color); if (u.avatarId) { el.textContent = ''; el.style.backgroundImage = `url('/files/${encodeURIComponent(u.avatarId)}')`; el.classList.add('photo'); } }
 const unread = c => c.messages.filter(m => m.from !== me.id && m.seq > (c.read[me.id] || 0)).length;
 const LABEL = { image: '🖼️ Фото', video: '🎬 Видео', audio: '🎵 Аудио', circle: '⭕ Кружок' };
 function preview(c) {
   const m = c.messages.at(-1);
   if (!m) return 'Нет сообщений';
   const who = c.type === 'group' && m.from !== me.id && m.type !== 'system' ? (users[m.from]?.name || '').split(' ')[0] + ': ' : '';
-  return who + (m.text || LABEL[m.type] || '📄 ' + m.file.name);
+  return who + (m.deleted ? 'Это сообщение удалено' : (m.text || LABEL[m.type] || '📄 ' + (m.file?.name || 'Вложение')));
 }
 function renderChatList() {
   const el = $('#chatList'); el.innerHTML = '';
@@ -146,7 +156,10 @@ function renderChatList() {
     const d = document.createElement('div');
     d.className = 'chat-item' + (activeId === c.id ? ' active' : '');
     d.dataset.type = c.type;
-    d.innerHTML = `<div class="avatar md" style="background:${esc(i.color)}">${esc(i.icon || initials(i.name))}</div>
+    const peer = c.type === 'direct' ? peerOf(c) : null;
+    const listAvatarId = c.type === 'group' ? c.avatarId : peer?.avatarId;
+    const avatarStyle = listAvatarId ? `background:${esc(i.color)};background-image:url('/files/${encodeURIComponent(listAvatarId)}');background-size:cover;background-position:center;color:transparent` : `background:${esc(i.color)}`;
+    d.innerHTML = `<div class="avatar md" style="${avatarStyle}">${esc(i.icon || initials(i.name))}</div>
       <div class="ci-body"><div class="ci-top"><span class="ci-name">${esc(i.name)}</span><span class="ci-time">${m ? time(m.ts) : ''}</span></div>
       <div class="ci-top"><span class="ci-prev">${esc(preview(c).slice(0, 80))}</span>${n ? `<span class="badge">${n}</span>` : ''}</div></div>`;
     d.onclick = () => openChat(c.id);
@@ -156,6 +169,8 @@ function renderChatList() {
 
 /* ---------------- Окно чата ---------------- */
 function openChat(id) {
+  if (voiceRecorder?.state === 'recording' && voiceChatId !== id) { voiceCancel = true; $('#voiceBtn').disabled = true; voiceRecorder.stop(); voiceStream?.getTracks().forEach(t => t.stop()); voiceStream = null; $('#voiceBtn').textContent = '🎙️'; }
+  replyTarget = null; show('#replyBar', false);
   activeId = id;
   $('#messages').innerHTML = ''; $('#msgInput').value = '';
   show('#empty-state', false); show('#chat-view');
@@ -163,6 +178,8 @@ function openChat(id) {
   renderHeader(); renderMessages(true); markRead(); renderChatList();
 }
 function closeChat() {
+  if (voiceRecorder?.state === 'recording') { voiceCancel = true; $('#voiceBtn').disabled = true; voiceRecorder.stop(); voiceStream?.getTracks().forEach(t => t.stop()); voiceStream = null; $('#voiceBtn').textContent = '🎙️'; }
+  replyTarget = null; show('#replyBar', false);
   activeId = null;
   $('#appScreen').classList.remove('chat-open');
   show('#chat-view', false); show('#empty-state'); renderChatList();
@@ -171,32 +188,44 @@ function renderHeader() {
   const c = chats[activeId]; if (!c) return;
   const i = info(c);
   paintAvatar('#chAvatar', i.name, i.color, i.icon);
-  $('#chName').textContent = i.name; $('#chStatus').textContent = i.status;
+  const avatarId = c.type === 'group' ? c.avatarId : (c.type === 'direct' ? peerOf(c).avatarId : null);
+  if (avatarId) { $('#chAvatar').textContent = ''; $('#chAvatar').style.backgroundImage = `url('/files/${encodeURIComponent(avatarId)}')`; $('#chAvatar').classList.add('photo'); }
+  $('#chName').textContent = i.name;
+  const peer = c.type === 'direct' ? peerOf(c) : null;
+  $('#chStatus').textContent = peer ? (peer.online ? 'в сети' : peer.lastSeen ? 'был(а) в сети ' + new Date(peer.lastSeen).toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : 'не в сети') : i.status;
+  show('#groupSettingsBtn', c.type === 'group');
   show('#audioCallBtn', c.type === 'direct'); show('#videoCallBtn', c.type === 'direct');
   show('#attachBtn', c.type !== 'bot'); show('#botNote', c.type === 'bot');
 }
 function messageNode(c, m) {
   const mine = m.from === me.id;
-  const d = document.createElement('div');
-  d.dataset.id = m.id;
+  const d = document.createElement('div'); d.dataset.id = m.id;
   if (m.type === 'system') { d.className = 'msg system'; d.textContent = m.text + ' · ' + time(m.ts); return d; }
   d.className = 'msg ' + (mine ? 'mine' : 'theirs') + (m.type === 'text' ? '' : ' media');
   let html = c.type === 'group' && !mine ? `<div class="group-sender" style="color:${esc(users[m.from]?.color || '#53bdeb')}">${esc(users[m.from]?.name || 'Участник')}</div>` : '';
-  const url = m.file ? '/files/' + encodeURIComponent(m.file.id) : '';
-  if (m.type === 'text') html += `<span>${esc(m.text)}</span>`;
-  else if (m.type === 'image') html += `<img src="${url}" alt="фото">`;
-  else if (m.type === 'video') html += `<video class="clip" src="${url}" controls playsinline preload="metadata"></video><a class="file" href="${url}?dl=1" download="${esc(m.file.name)}"><small>⬇ Скачать · ${size(m.file.size)}</small></a>`;
-  else if (m.type === 'audio') html += `<audio src="${url}" controls preload="metadata"></audio>`;
-  else if (m.type === 'circle') html += `<div class="circle-wrap"><video src="${url}" loop autoplay muted playsinline></video></div>`;
-  else html += `<a class="file" href="${url}?dl=1" download="${esc(m.file.name)}"><span class="fi">📄</span><div><b>${esc(m.file.name)}</b><small>${size(m.file.size)} · скачать</small></div></a>`;
-  html += `<div class="meta"><span>${time(m.ts)}</span>${mine ? '<span class="ticks"></span>' : ''}</div>`;
-  d.innerHTML = html;
-  const img = d.querySelector('img');
-  if (img) {
-    img.onclick = () => { $('#viewerImg').src = url; $('#viewerLink').href = url + '?dl=1'; $('#viewerLink').download = m.file.name; show('#viewer'); };
-    img.onload = () => { const box = $('#messages'); if (box.scrollHeight - box.scrollTop - box.clientHeight < 420) box.scrollTop = box.scrollHeight; };
+  if (m.deleted) html += '<span class="deleted-message">Это сообщение удалено</span>';
+  else {
+    if (m.replyTo) { const original = c.messages.find(x => x.id === m.replyTo); html += `<div class="reply-quote"><b>${esc(original ? (original.from === me.id ? 'Вы' : users[original.from]?.name || 'Участник') : 'Сообщение')}</b><span>${esc(original ? (original.deleted ? 'Сообщение удалено' : original.text || (original.file?.name || 'Вложение')) : 'Недоступно')}</span></div>`; }
+    const url = m.file ? '/files/' + encodeURIComponent(m.file.id) : '';
+    if (m.type === 'text') html += `<span>${esc(m.text)}</span>`;
+    else if (m.type === 'image') html += `<img src="${url}" alt="фото">`;
+    else if (m.type === 'video') html += `<video class="clip" src="${url}" controls playsinline preload="metadata"></video><a class="file" href="${url}?dl=1" download="${esc(m.file.name)}"><small>⬇ Скачать · ${size(m.file.size)}</small></a>`;
+    else if (m.type === 'audio') html += `<audio src="${url}" controls preload="metadata"></audio>`;
+    else if (m.type === 'circle') html += `<div class="circle-wrap"><video src="${url}" loop autoplay muted playsinline></video></div>`;
+    else html += `<a class="file" href="${url}?dl=1" download="${esc(m.file.name)}"><span class="fi">📄</span><div><b>${esc(m.file.name)}</b><small>${size(m.file.size)} · скачать</small></div></a>`;
   }
+  if (m.reactions && Object.keys(m.reactions).length) html += `<div class="reactions">${Object.entries(m.reactions).map(([uid, emoji]) => `<span title="${esc(users[uid]?.name || 'Участник')}">${esc(emoji)}</span>`).join('')}</div>`;
+  html += `<div class="meta"><span>${time(m.ts)}${m.editedAt ? ' · изменено' : ''}</span>${mine && !m.deleted ? '<span class="ticks"></span>' : ''}</div>`;
+  if (!m.deleted) html += `<div class="message-actions"><button data-action="reply" title="Ответить">↩</button><button data-action="react" title="Реакция">☺</button>${mine ? '<button data-action="more" title="Ещё">⋯</button>' : ''}</div>`;
+  d.innerHTML = html;
+  const img = d.querySelector('img'); if (img) { img.onclick = () => { $('#viewerImg').src = img.src; $('#viewerLink').href = img.src + '?dl=1'; $('#viewerLink').download = m.file.name; show('#viewer'); }; img.onload = () => { const box = $('#messages'); if (box.scrollHeight - box.scrollTop - box.clientHeight < 420) box.scrollTop = box.scrollHeight; }; }
   if (m.type === 'circle') { const v = d.querySelector('video'); v.onclick = () => { if (v.muted) { v.muted = false; v.currentTime = 0; v.play(); } else v.paused ? v.play() : v.pause(); }; }
+  d.querySelectorAll('[data-action]').forEach(btn => btn.onclick = async () => {
+    const action = btn.dataset.action;
+    if (action === 'reply') { replyTarget = m; $('#replyPreview').textContent = (m.text || m.file?.name || 'Вложение').slice(0, 100); show('#replyBar'); $('#msgInput').focus(); }
+    if (action === 'react') { const emoji = prompt('Реакция: 👍 ❤️ 😂 😮 😢 🙏 🔥 👏', '👍'); if (emoji) { try { await api('/api/messages/react', { chatId: c.id, messageId: m.id, emoji: emoji.trim() }); } catch (e) { toast(e.message); } } }
+    if (action === 'more') { const choice = prompt('Введите edit для изменения или delete для удаления:', 'edit'); if (choice === 'edit') { const text = prompt('Новый текст сообщения:', m.text || ''); if (text !== null) try { const r = await api('/api/messages/edit', { chatId: c.id, messageId: m.id, text }); m.text = r.message.text; m.editedAt = r.message.editedAt; renderMessages(); } catch (e) { toast(e.message); } } else if (choice === 'delete' && confirm('Удалить сообщение у всех участников?')) { try { await api('/api/messages/delete', { chatId: c.id, messageId: m.id }); } catch (e) { toast(e.message); } } }
+  });
   return d;
 }
 // Добавляем только новые сообщения, чтобы видео и аудио не перезапускались
@@ -264,17 +293,46 @@ async function sendText() {
   // при повторе после сбоя используем тот же идентификатор, чтобы не было дублей
   const clientId = retryId?.key === chatId + text ? retryId.id : rand(10);
   try {
-    const r = await api('/api/messages', { chatId, text, clientId });
+    const r = await api('/api/messages', { chatId, text, clientId, ...(replyTarget ? { replyTo: replyTarget.id } : {}) });
     if (activeId === chatId && input.value.trim() === text) input.value = '';
+    replyTarget = null; show('#replyBar', false);
     addMessage(chatId, r.message); retryId = null;
   } catch (e) { retryId = { key: chatId + text, id: clientId }; toast(e.message); }
   finally { sending = false; }
 }
 $('#sendBtn').onclick = sendText;
+$('#cancelReply').onclick = () => { replyTarget = null; show('#replyBar', false); };
 $('#msgInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) sendText(); });
 $('#msgInput').addEventListener('input', () => {
   if (activeId && chats[activeId].type !== 'bot' && Date.now() - lastTyping > 2000) { lastTyping = Date.now(); api('/api/typing', { chatId: activeId }).catch(() => {}); }
 });
+
+$('#voiceBtn').onclick = async () => {
+  if (voiceRecorder && voiceRecorder.state === 'recording') { $('#voiceBtn').disabled = true; voiceRecorder.stop(); $('#voiceBtn').textContent = '🎙️'; return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Запись голосовых не поддерживается этим устройством');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    const mime = ['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(x => MediaRecorder.isTypeSupported(x));
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    voiceStream = stream; voiceRecorder = recorder; voiceChatId = activeId; voiceCancel = false;
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      stream.getTracks().forEach(t => t.stop());
+      if (voiceStream === stream) voiceStream = null;
+      const chatId = voiceChatId; voiceChatId = null;
+      const cancelled = voiceCancel; voiceCancel = false;
+      if (voiceRecorder === recorder) voiceRecorder = null;
+      $('#voiceBtn').disabled = false; $('#voiceBtn').textContent = '🎙️';
+      if (!blob.size || cancelled) return;
+      const ext = blob.type.includes('mp4') ? 'm4a' : 'webm';
+      const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type });
+      if (chatId) sendFile(chatId, file, file.name);
+    };
+    recorder.start(); $('#voiceBtn').textContent = '■'; toast('Запись идёт. Нажмите ■ для отправки.');
+  } catch (e) { voiceStream?.getTracks().forEach(t => t.stop()); voiceStream = null; voiceRecorder = null; $('#voiceBtn').disabled = false; $('#voiceBtn').textContent = '🎙️'; toast('Нет доступа к микрофону: ' + e.message); }
+};
 
 /* ---------------- Фото, видео и файлы ---------------- */
 function uploadFile(file, name) {
@@ -558,16 +616,20 @@ $('#newGroupBtn').onclick = () => {
     row.innerHTML = `<input type="checkbox" value="${esc(id)}"><div class="avatar sm" style="background:${esc(u.color)}">${esc(initials(u.name))}</div><span>${esc(u.name)}</span>`;
     box.appendChild(row);
   });
-  $('#groupName').value = ''; show('#groupModal');
+  $('#groupName').value = ''; $('#groupName').disabled = false; $('#groupAvatarInput').value = ''; $('#groupAvatarInput').disabled = false; $('#groupAvatarInput').parentElement.classList.remove('hidden'); $('#groupCreate').classList.remove('hidden'); groupEditId = null; $('#groupModalTitle').textContent = '👥 Новая группа'; $('#groupCreate').textContent = 'Создать'; show('#groupModal');
 };
 $('#groupCancel').onclick = () => show('#groupModal', false);
 $('#groupCreate').onclick = async () => {
   const members = [...$('#groupContacts').querySelectorAll('input:checked')].map(i => i.value);
   $('#groupCreate').disabled = true;
-  try { adopt(await api('/api/chats/group', { title: $('#groupName').value, members })); show('#groupModal', false); }
-  catch (e) { toast(e.message); }
+  try {
+    if (groupEditId) { const payload = { chatId: groupEditId, title: $('#groupName').value, members }; const avatar = $('#groupAvatarInput').files?.[0]; if (avatar) { if (!avatar.type.startsWith('image/')) throw new Error('Выберите изображение'); const f = await uploadFile(avatar, avatar.name || 'group-avatar'); payload.avatarId = f.id; } const r = await api('/api/chats/group/update', payload); r.users.forEach(u => users[u.id] = u); chats[r.chat.id] = r.chat; renderChatList(); renderHeader(); }
+    else { const payload = { title: $('#groupName').value, members }; const avatar = $('#groupAvatarInput').files?.[0]; if (avatar) { if (!avatar.type.startsWith('image/')) throw new Error('Выберите изображение'); const f = await uploadFile(avatar, avatar.name || 'group-avatar'); payload.avatarId = f.id; } adopt(await api('/api/chats/group', payload)); }
+    show('#groupModal', false);
+  } catch (e) { toast(e.message); }
   finally { $('#groupCreate').disabled = false; }
 };
+$('#groupSettingsBtn').onclick = () => { const c = chats[activeId]; if (!c || c.type !== 'group') return; const canManage = (c.createdBy || c.members[0]) === me.id; groupEditId = canManage ? c.id : null; $('#groupModalTitle').textContent = canManage ? 'Настройки группы' : 'Участники группы'; $('#groupCreate').textContent = 'Сохранить'; $('#groupName').value = c.title; $('#groupName').disabled = !canManage; $('#groupAvatarInput').value = ''; $('#groupAvatarInput').disabled = !canManage; $('#groupAvatarInput').parentElement.classList.toggle('hidden', !canManage); const ids = [...new Set([...c.members.filter(x => x !== me.id), ...Object.values(chats).filter(x => x.type === 'direct').map(x => peerOf(x).id)])]; $('#groupContacts').innerHTML = ''; ids.forEach(uid => { const u = users[uid]; if (!u) return; const row = document.createElement('label'); row.className = 'contact-row'; const check = document.createElement('input'); check.type = 'checkbox'; check.value = uid; check.checked = c.members.includes(uid); check.disabled = !canManage; const name = document.createElement('span'); name.textContent = u.name; row.append(check, name); $('#groupContacts').appendChild(row); }); $('#groupCreate').classList.toggle('hidden', !canManage); show('#groupModal'); };
 $('#groupModal').onclick = $('#contactsModal').onclick = e => { if (e.target === e.currentTarget) show('#' + e.target.id, false); };
 $('#circleModal').onclick = e => { if (e.target === e.currentTarget) closeCircle(); };
 
@@ -589,6 +651,123 @@ window.appBack = () => {
   if (activeId) { closeChat(); return true; }
   return false;
 };
+
+/* ---------------- Нижняя навигация, профиль и статусы ---------------- */
+function switchTab(tab) {
+  if (activeId) closeChat();
+  $('#appScreen').dataset.tab = tab;
+  show('#profileScreen', tab === 'profile');
+  show('#statusesScreen', tab === 'statuses');
+  $('#bottomNav').querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab === 'statuses') refreshStatuses().catch(e => toast(e.message));
+}
+$('#bottomNav').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab);
+});
+function renderProfile() {
+  if (!me) return;
+  $('#profileName').value = me.name || '';
+  $('#profileUsername').value = me.username || '';
+  $('#profileAbout').value = me.about || '';
+  $('#profilePhone').textContent = me.phone || '—';
+  $('#profileEmail').textContent = me.email || '—';
+  paintUserAvatar('#profileAvatar', me);
+  paintUserAvatar('#statusMyAvatar', me);
+  paintUserAvatar('#meAvatar', me);
+}
+$('#avatarInput').addEventListener('change', async e => {
+  const file = e.target.files?.[0]; e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return toast('Выберите изображение');
+  if (file.size > 8 * 1024 * 1024) return toast('Аватар должен быть не больше 8 МБ');
+  try {
+    const f = await uploadFile(file, file.name || 'avatar');
+    const r = await api('/api/profile', { name: $('#profileName').value || me.name, username: $('#profileUsername').value, about: $('#profileAbout').value, avatarId: f.id });
+    me = r.me; renderProfile(); toast('Фото профиля обновлено');
+  } catch (err) { toast(err.message); }
+});
+$('#saveProfileBtn').onclick = async () => {
+  const btn = $('#saveProfileBtn'); btn.disabled = true; $('#profileErr').textContent = '';
+  try {
+    const r = await api('/api/profile', { name: $('#profileName').value, username: $('#profileUsername').value, about: $('#profileAbout').value });
+    me = r.me; users[me.id] = { ...users[me.id], ...me }; renderProfile(); renderChatList(); toast('Профиль сохранён');
+  } catch (e) { $('#profileErr').textContent = e.message; }
+  finally { btn.disabled = false; }
+};
+async function refreshStatuses() {
+  const r = await api('/api/statuses'); statuses = r.statuses || []; renderStatuses();
+}
+function renderStatuses() {
+  const list = $('#statusList'); if (!list) return;
+  list.innerHTML = '';
+  const grouped = new Map();
+  statuses.forEach(st => { if (!grouped.has(st.userId)) grouped.set(st.userId, []); grouped.get(st.userId).push(st); });
+  const groups = [...grouped.entries()].sort((a,b) => (a[0] === me?.id ? -1 : b[0] === me?.id ? 1 : 0));
+  for (const [uid, items] of groups) {
+    const u = uid === me?.id ? me : users[uid] || { name: 'Пользователь', color: '#00a884' };
+    const title = document.createElement('div'); title.className = 'status-section-title'; title.textContent = uid === me?.id ? 'Мой статус' : 'Недавние обновления'; list.appendChild(title);
+    items.sort((a,b) => a.createdAt-b.createdAt).forEach(st => {
+      const row = document.createElement('div'); row.className = 'status-row';
+      const avatar = document.createElement('div'); avatar.className = 'status-ring' + (st.viewed ? ' seen' : '');
+      const av = document.createElement('div'); av.className = 'avatar'; av.textContent = initials(u.name); av.style.background = u.color || '#00a884';
+      if (u.avatarId) { av.textContent = ''; av.style.backgroundImage = `url('/files/${encodeURIComponent(u.avatarId)}')`; av.style.backgroundSize = 'cover'; }
+      avatar.appendChild(av);
+      const main = document.createElement('div'); main.className = 'status-row-main';
+      const name = document.createElement('b'); name.textContent = uid === me?.id ? 'Мой статус' : (u.name || 'Пользователь');
+      const meta = document.createElement('span'); meta.textContent = `${new Date(st.createdAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})} · ${st.file?.mime?.startsWith('video/') ? 'Видео' : 'Фото'}${uid === me?.id ? ` · Просмотров: ${st.views || 0}` : ''}`;
+      main.append(name, meta); row.append(avatar, main); row.onclick = () => openStatus(st); list.appendChild(row);
+    });
+  }
+  $('#statusEmpty').classList.toggle('hidden', statuses.length > 0);
+}
+$('#addStatusBtn').onclick = () => $('#statusInput').click();
+$('#statusInput').addEventListener('change', e => {
+  const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+  if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) return toast('Поддерживаются фото и видео');
+  if (file.size > 16 * 1024 * 1024) return toast('Файл статуса должен быть не больше 16 МБ');
+  const preparePreview = () => {
+    pendingStatusFile = file;
+    const preview = $('#statusPreview'); preview.innerHTML = '';
+    const media = document.createElement(file.type.startsWith('video/') ? 'video' : 'img');
+    media.src = URL.createObjectURL(file); if (media.tagName === 'VIDEO') { media.controls = true; media.playsInline = true; }
+    preview.appendChild(media); $('#statusCaption').value = ''; show('#statusCaptionModal');
+  };
+  if (file.type.startsWith('video/')) {
+    const probe = document.createElement('video'), probeUrl = URL.createObjectURL(file);
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => { const duration = probe.duration; URL.revokeObjectURL(probeUrl); if (!Number.isFinite(duration) || duration > 60) return toast('Видео для статуса должно длиться не более 60 секунд'); preparePreview(); };
+    probe.onerror = () => { URL.revokeObjectURL(probeUrl); toast('Не удалось прочитать видео'); };
+    probe.src = probeUrl;
+  } else preparePreview();
+});
+$('#statusCancel').onclick = () => { show('#statusCaptionModal', false); pendingStatusFile = null; $('#statusPreview').innerHTML = ''; };
+$('#statusPublish').onclick = async () => {
+  const file = pendingStatusFile; if (!file) return;
+  const btn = $('#statusPublish'); btn.disabled = true;
+  try {
+    const uploaded = await uploadFile(file, file.name || 'status-media');
+    const r = await api('/api/statuses', { fileId: uploaded.id, caption: $('#statusCaption').value });
+    statuses.push(r.status); renderStatuses(); show('#statusCaptionModal', false); switchTab('statuses'); toast('Статус опубликован на 24 часа');
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; pendingStatusFile = null; $('#statusPreview').innerHTML = ''; }
+};
+async function openStatus(st) {
+  const u = st.userId === me.id ? me : users[st.userId] || { name: 'Пользователь' };
+  $('#statusViewerOwner').textContent = `${u.name} · ${new Date(st.createdAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`;
+  const holder = $('#statusViewerMedia'); holder.innerHTML = '';
+  const media = document.createElement(st.file.mime.startsWith('video/') ? 'video' : 'img');
+  media.src = '/files/' + encodeURIComponent(st.file.id); if (media.tagName === 'VIDEO') { media.controls = true; media.autoplay = true; media.playsInline = true; }
+  holder.appendChild(media); $('#statusViewerCaption').textContent = st.caption || '';
+  $('#statusViewerViews').textContent = st.userId === me.id ? `Просмотров: ${st.views || 0}` : '';
+  show('#statusViewer');
+  if (st.userId !== me.id && !st.viewed) {
+    try { const r = await api('/api/statuses/view', { statusId: st.id }); st.viewed = true; st.views = r.views; renderStatuses(); }
+    catch (e) { /* status may expire while open */ }
+  }
+}
+$('#statusViewerClose').onclick = () => { show('#statusViewer', false); $('#statusViewerMedia').innerHTML = ''; };
+$('#statusViewer').onclick = e => { if (e.target === e.currentTarget) $('#statusViewerClose').click(); };
+$('#statusCaptionModal').onclick = e => { if (e.target === e.currentTarget) $('#statusCancel').click(); };
 
 /* ---------------- Старт ---------------- */
 (function start() {
