@@ -33,7 +33,8 @@ fs.mkdirSync(FILES, { recursive: true });
 const DB_FILE = path.join(DATA, 'db.json');
 const db = fs.existsSync(DB_FILE)
   ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
-  : { users: {}, sessions: {}, chats: {}, files: {}, seq: 0 };
+  : { users: {}, sessions: {}, chats: {}, files: {}, statuses: {}, seq: 0 };
+if (!db.statuses) db.statuses = {}; if (!db.files) db.files = {}; if (!db.users) db.users = {}; if (!db.chats) db.chats = {}; if (!db.sessions) db.sessions = {};
 let saveTimer = null;
 function flush() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -167,8 +168,8 @@ function emit(uid, event, data, exceptClient) {
   for (const r of streams.get(uid) || []) if (r.clientId !== exceptClient || !exceptClient) r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 const contactsOf = uid => new Set(Object.values(db.chats).filter(c => c.members.includes(uid)).flatMap(c => c.members).filter(x => x !== uid));
-const publicUser = u => ({ id: u.id, name: u.name, phone: u.phone, color: u.color, online: online(u.id) });
-const presence = uid => { for (const other of contactsOf(uid)) emit(other, 'presence', { userId: uid, online: online(uid) }); };
+const publicUser = u => ({ id: u.id, name: u.name, phone: u.phone, color: u.color, online: online(u.id), lastSeen: u.lastSeen || null, username: u.username || '', about: u.about || '', avatarId: u.avatarId || null });
+const presence = uid => { const u = db.users[uid]; for (const other of contactsOf(uid)) emit(other, 'presence', { userId: uid, online: online(uid), lastSeen: u?.lastSeen || null }); };
 
 function openStream(req, res, user, key, url) {
   res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
@@ -184,7 +185,7 @@ function openStream(req, res, user, key, url) {
   res.on('close', () => {
     clearInterval(ping); set.delete(res);
     if (!set.size && streams.get(user.id) === set) {
-      streams.delete(user.id); presence(user.id);
+      streams.delete(user.id); user.lastSeen = Date.now(); save(); presence(user.id);
       setTimeout(() => { if (!online(user.id)) for (const c of calls.values()) if (c.from === user.id || c.to === user.id) finishCall(c, user.id); }, 15000);
     }
   });
@@ -192,14 +193,14 @@ function openStream(req, res, user, key, url) {
 
 /* ---------------- Чаты и сообщения ---------------- */
 function addMessage(chat, from, type, extra) {
-  const m = { id: id(), seq: ++db.seq, from, type, ts: Date.now(), ...extra };
+  const m = { id: id(), seq: ++db.seq, from, type, ts: Date.now(), reactions: {}, ...extra };
   chat.messages.push(m);
   save();
   for (const uid of chat.members) emit(uid, 'message', { chatId: chat.id, message: m });
   return m;
 }
 function chatView(c) {
-  return { id: c.id, type: c.type, title: c.title, color: c.color, members: c.members, read: c.read,
+  return { id: c.id, type: c.type, title: c.title, color: c.color, avatarId: c.avatarId || null, createdBy: c.createdBy || c.members[0], members: c.members, read: c.read,
     messages: c.messages.slice(-100), more: c.messages.length > 100 };
 }
 function stateFor(user) {
@@ -209,6 +210,7 @@ function stateFor(user) {
     me: { ...publicUser(user), email: user.email },
     users: [...ids].map(i => publicUser(db.users[i])),
     chats: chats.map(chatView),
+    statuses: activeStatuses(user.id),
     ice: iceServers(),
     maxFileMb: MAX_FILE / 1048576
   };
@@ -246,6 +248,62 @@ function botReply(chat) {
   botQueue.set(chat.id, next);
 }
 
+/* ---------------- Профили и статусы ---------------- */
+const STATUS_TTL = 24 *  60 * 60 * 1000;
+function activeStatuses(viewerId) {
+  const now = Date.now();
+  for (const [sid, status] of Object.entries(db.statuses || {})) {
+    if (status.expiresAt <= now) delete db.statuses[sid];
+  }
+  const result = Object.values(db.statuses || {}).filter(s => {
+    const owner = db.users[s.userId];
+    return owner && (s.userId === viewerId || contactsOf(viewerId).has(s.userId));
+  }).sort((a, b) => a.createdAt - b.createdAt).map(s => ({
+    id: s.id, userId: s.userId, caption: s.caption, createdAt: s.createdAt,
+    expiresAt: s.expiresAt, file: s.file, views: s.views.length,
+    viewed: s.views.includes(viewerId), viewers: s.userId === viewerId ? s.views : undefined
+  }));
+  return result;
+}
+function fileForOwner(fileId, userId) {
+  if (!has(db.files, fileId) || db.files[fileId].owner !== userId) bad('Файл не найден', 404);
+  return db.files[fileId];
+}
+function updateProfile(req, res, user, body) {
+  const name = clean(body.name, 30);
+  const username = clean(body.username, 24).replace(/^@/, '').toLowerCase();
+  const about = clean(body.about, 139);
+  if (name.length < 2) bad('Имя должно содержать минимум 2 символа');
+  if (username && !/^[a-z0-9_]{3,24}$/.test(username)) bad('Никнейм: 3–24 символа, латинские буквы, цифры и _');
+  if (username && Object.values(db.users).some(u => u.id !== user.id && String(u.username || '').toLowerCase() === username)) bad('Этот никнейм уже занят', 409);
+  let avatarId = user.avatarId || null;
+  if (body.avatarId !== undefined) {
+    if (body.avatarId === null || body.avatarId === '') avatarId = null;
+    else {
+      const f = fileForOwner(String(body.avatarId), user.id);
+      if (!/^image\//.test(f.mime)) bad('Аватар должен быть изображением');
+      avatarId = f.id;
+    }
+  }
+  user.name = name; user.username = username; user.about = about; user.avatarId = avatarId;
+  save();
+  const updated = publicUser(user);
+  for (const other of contactsOf(user.id)) emit(other, 'profile', updated);
+  return json(res, 200, { me: { ...updated, email: user.email } });
+}
+function createStatus(res, user, body) {
+  limit('status:' + user.id, 20, 86400e3, 'Можно публиковать не более 20 статусов в сутки');
+  const f = fileForOwner(String(body.fileId || ''), user.id);
+  if (!/^image\//.test(f.mime) && !/^video\//.test(f.mime)) bad('Статус должен быть фото или видео');
+  if (f.size > 16 * 1024 * 1024) bad('Размер статуса не должен превышать 16 МБ');
+  if (!db.statuses) db.statuses = {};
+  const status = { id: id(), userId: user.id, caption: clean(body.caption, 500), createdAt: Date.now(), expiresAt: Date.now() + STATUS_TTL,
+    file: { id: f.id, name: f.name, mime: f.mime, size: f.size }, views: [] };
+  db.statuses[status.id] = status; save();
+  for (const uid of contactsOf(user.id)) emit(uid, 'status', { status: { ...status, views: 0, viewed: false } });
+  json(res, 200, { status: { ...status, views: 0, viewed: false } });
+}
+
 /* ---------------- Файлы ---------------- */
 const INLINE = /^(image\/(jpeg|png|gif|webp|heic|heif|avif|bmp)|video\/(mp4|webm|quicktime|3gpp|ogg)|audio\/(mpeg|mp4|ogg|webm|wav|aac|x-m4a))$/;
 async function upload(req, res, user) {
@@ -270,7 +328,7 @@ async function upload(req, res, user) {
 function download(req, res, user, fileId, forceSave) {
   if (!has(db.files, fileId)) bad('Файл не найден', 404);
   const f = db.files[fileId];
-  const allowed = f.owner === user.id || Object.values(db.chats).some(c => c.members.includes(user.id) && c.messages.some(m => m.file?.id === fileId));
+  const allowed = f.owner === user.id || Object.values(db.users).some(u => u.avatarId === fileId && (u.id === user.id || contactsOf(user.id).has(u.id))) || Object.values(db.chats).some(c => c.members.includes(user.id) && c.avatarId === fileId) || Object.values(db.statuses || {}).some(s => s.file?.id === fileId && (s.userId === user.id || contactsOf(user.id).has(s.userId))) || Object.values(db.chats).some(c => c.members.includes(user.id) && c.messages.some(m => m.file?.id === fileId));
   if (!allowed) bad('Файл не найден', 404);
   const inline = !forceSave && INLINE.test(f.mime);
   const headers = {
@@ -351,8 +409,17 @@ async function api(req, res, url) {
   if (route === 'POST /api/auth/verify') return verifyCode(req, res);
   const { user, key } = auth(req);
   if (route === 'GET /api/state') return json(res, 200, stateFor(user));
+  if (route === 'GET /api/statuses') return json(res, 200, { statuses: activeStatuses(user.id) });
   if (route === 'GET /api/events') return openStream(req, res, user, key, url);
   if (route === 'POST /api/upload') return upload(req, res, user);
+  if (route === 'POST /api/profile') return updateProfile(req, res, user, await readJson(req));
+  if (route === 'POST /api/statuses') return createStatus(res, user, await readJson(req));
+  if (route === 'POST /api/statuses/view') {
+    const b = await readJson(req); const status = db.statuses?.[String(b.statusId)];
+    if (!status || status.expiresAt <= Date.now() || (status.userId !== user.id && !contactsOf(user.id).has(status.userId))) bad('Статус не найден', 404);
+    if (status.userId !== user.id && !status.views.includes(user.id)) { status.views.push(user.id); save(); emit(status.userId, 'status-view', { statusId: status.id, views: status.views.length }); }
+    return json(res, 200, { ok: true, views: status.views.length });
+  }
   if (route === 'POST /api/signal') return signal(req, res, user);
   if (route === 'GET /api/history') {
     const chat = myChat(user, url.searchParams.get('chatId'));
@@ -369,8 +436,10 @@ async function api(req, res, url) {
   const b = await readJson(req);
   if (url.pathname === '/api/chats/direct') {
     limit('find:' + user.id, 30, 3600e3);
-    const phone = normalizePhone(b.phone);
-    const peer = Object.values(db.users).find(u => u.phone === phone);
+    const lookup = clean(b.phone, 40).trim();
+    const peer = lookup.startsWith('@')
+      ? Object.values(db.users).find(u => String(u.username || '').toLowerCase() === lookup.slice(1).toLowerCase())
+      : Object.values(db.users).find(u => u.phone === normalizePhone(lookup));
     if (!peer) bad('Этот номер ещё не зарегистрирован в Pulse', 404);
     if (peer.id === user.id) bad('Это ваш номер');
     let chat = directBetween(user.id, peer.id);
@@ -385,7 +454,8 @@ async function api(req, res, url) {
     const members = [...new Set(Array.isArray(b.members) ? b.members : [])].filter(x => known.has(x)).slice(0, 100);
     if (!members.length) bad('Выберите хотя бы одного участника');
     const cid = id();
-    const chat = db.chats[cid] = { id: cid, type: 'group', title, color: COLORS[crypto.randomInt(COLORS.length)], members: [user.id, ...members], messages: [], read: {} };
+    let avatarId = null; if (b.avatarId) { const f = fileForOwner(String(b.avatarId), user.id); if (!/^image\//.test(f.mime)) bad('Аватар группы должен быть изображением'); avatarId = f.id; }
+    const chat = db.chats[cid] = { id: cid, type: 'group', title, color: COLORS[crypto.randomInt(COLORS.length)], createdBy: user.id, avatarId, members: [user.id, ...members], messages: [], read: {} };
     announceChat(chat);
     addMessage(chat, user.id, 'system', { text: `Группа «${title}» создана` });
     return json(res, 200, { chat: chatView(chat), users: chat.members.map(i => publicUser(db.users[i])) });
@@ -408,10 +478,64 @@ async function api(req, res, url) {
       const text = String(b.text ?? '').trim().slice(0, 4000);
       if (!text) bad('Пустое сообщение');
       if (chat.type === 'bot') limit('ai:' + user.id, Number(env.AI_HOURLY_LIMIT || 40), 3600e3, 'Помощник отвечает ограниченное число раз в час');
-      message = addMessage(chat, user.id, 'text', { text, clientId });
+      const replyTo = clean(b.replyTo, 64);
+      if (replyTo && !chat.messages.some(m => m.id === replyTo && !m.deleted)) bad('Сообщение для ответа не найдено', 404);
+      message = addMessage(chat, user.id, 'text', { text, clientId, ...(replyTo ? { replyTo } : {}) });
       if (chat.type === 'bot') botReply(chat);
     }
     return json(res, 200, { message });
+  }
+  if (url.pathname === '/api/chats/group/update') {
+    const chat = myChat(user, b.chatId);
+    if (chat.type !== 'group') bad('Это не группа');
+    if ((chat.createdBy || chat.members[0]) !== user.id) bad('Изменять группу может только её создатель', 403);
+    const title = clean(b.title ?? chat.title, 40);
+    if (title.length < 2) bad('Название группы должно содержать минимум 2 символа');
+    if (b.avatarId !== undefined) {
+      if (!b.avatarId) chat.avatarId = null;
+      else { const f = fileForOwner(String(b.avatarId), user.id); if (!/^image\//.test(f.mime)) bad('Аватар группы должен быть изображением'); chat.avatarId = f.id; }
+    }
+    const previousMembers = [...chat.members];
+    if (Array.isArray(b.members)) {
+      const existing = new Set(chat.members);
+      const known = contactsOf(user.id);
+      const wanted = [...new Set(b.members.map(x => String(x)))].filter(x => x === user.id || existing.has(x) || known.has(x)).slice(0, 100);
+      chat.members = [...new Set([user.id, ...wanted])];
+      for (const [uid, seq] of Object.entries(chat.read || {})) if (!chat.members.includes(uid)) delete chat.read[uid];
+    }
+    chat.title = title; save();
+    for (const removed of previousMembers.filter(uid => !chat.members.includes(uid))) emit(removed, 'chat-removed', { chatId: chat.id });
+    announceChat(chat);
+    return json(res, 200, { chat: chatView(chat), users: chat.members.map(i => publicUser(db.users[i])) });
+  }
+  if (url.pathname === '/api/messages/edit') {
+    const chat = myChat(user, b.chatId);
+    const m = chat.messages.find(x => x.id === String(b.messageId));
+    if (!m || m.from !== user.id || m.type !== 'text' || m.deleted) bad('Сообщение нельзя изменить', 404);
+    if (Date.now() - m.ts > 15 * 60e3) bad('Редактирование доступно в течение 15 минут');
+    const text = String(b.text ?? '').trim().slice(0, 4000); if (!text) bad('Текст не может быть пустым');
+    m.text = text; m.editedAt = Date.now(); save();
+    for (const uid of chat.members) emit(uid, 'message-update', { chatId: chat.id, message: m });
+    return json(res, 200, { message: m });
+  }
+  if (url.pathname === '/api/messages/delete') {
+    const chat = myChat(user, b.chatId);
+    const m = chat.messages.find(x => x.id === String(b.messageId));
+    if (!m || m.from !== user.id || m.type === 'system' || m.deleted) bad('Сообщение нельзя удалить', 404);
+    if (Date.now() - m.ts > 24 * 60 * 60e3) bad('Удаление доступно в течение 24 часов');
+    m.deleted = true; m.text = ''; delete m.file; delete m.replyTo; m.reactions = {}; m.deletedAt = Date.now(); save();
+    for (const uid of chat.members) emit(uid, 'message-update', { chatId: chat.id, message: m });
+    return json(res, 200, { message: m });
+  }
+  if (url.pathname === '/api/messages/react') {
+    const chat = myChat(user, b.chatId);
+    const m = chat.messages.find(x => x.id === String(b.messageId));
+    const emoji = String(b.emoji || '');
+    if (!m || m.deleted || !['👍','❤️','😂','😮','😢','🙏','🔥','👏'].includes(emoji)) bad('Реакция недоступна');
+    if (!m.reactions || typeof m.reactions !== 'object') m.reactions = {};
+    if (m.reactions[user.id] === emoji) delete m.reactions[user.id]; else m.reactions[user.id] = emoji;
+    save(); for (const uid of chat.members) emit(uid, 'message-update', { chatId: chat.id, message: m });
+    return json(res, 200, { reactions: m.reactions });
   }
   if (url.pathname === '/api/read') {
     const chat = myChat(user, b.chatId);
