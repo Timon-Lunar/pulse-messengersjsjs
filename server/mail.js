@@ -7,7 +7,7 @@ async function sendMail({ to, subject, text }) {
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      sender: { name: 'Name', email: process.env.SMTP_USER },
+      sender: { name: 'Kivo', email: process.env.SMTP_USER },
       to: [{ email: to }],
       subject,
       textContent: text,
