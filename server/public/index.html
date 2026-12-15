@@ -2,32 +2,100 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#202c33">
-<title>Pulse — мессенджер</title>
-<link rel="icon" type="image/png" href="icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0D17">
+<title>KIVO — мессенджер</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2360A5FA'/%3E%3Cstop offset='.5' stop-color='%238B5CF6'/%3E%3Cstop offset='1' stop-color='%23C084FC'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='%230B0D17'/%3E%3Cellipse cx='50' cy='50' rx='31' ry='22' transform='rotate(-32 50 50)' fill='none' stroke='url(%23g)' stroke-width='9'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+<!-- Спрайт иконок и логотипа KIVO (чистый SVG, без внешних картинок) -->
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="kvA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/><stop offset=".5" stop-color="#8B5CF6"/><stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="kvB" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#93C5FD" stop-opacity=".2"/>
+    </linearGradient>
+  </defs>
+  <symbol id="kivo-ring" viewBox="0 0 100 100">
+    <g fill="none" transform="rotate(-32 50 50)">
+      <ellipse cx="50" cy="50" rx="39" ry="26" stroke="url(#kvA)" stroke-width="10"/>
+      <ellipse cx="50" cy="50" rx="32.5" ry="19.5" stroke="url(#kvB)" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="95 220"/>
+    </g>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="m23 7-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.7-4 3-9 3s-9-1.3-9-3M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-circ" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-phone-ic" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+</svg>
+
+<!-- Мягкие неоновые волны на фоне -->
+<div class="bg-decor" aria-hidden="true">
+  <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="bw1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3B82F6"/><stop offset=".5" stop-color="#6C3CE9"/><stop offset="1" stop-color="#A855F7"/></linearGradient>
+      <linearGradient id="bw2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6C3CE9" stop-opacity=".55"/><stop offset="1" stop-color="#3B82F6" stop-opacity="0"/></linearGradient>
+    </defs>
+    <path d="M0 620 C 240 500 480 760 760 630 S 1230 460 1440 580 L1440 900 L0 900Z" fill="url(#bw2)" opacity=".2"/>
+    <path d="M0 620 C 240 500 480 760 760 630 S 1230 460 1440 580" fill="none" stroke="url(#bw1)" stroke-width="2" opacity=".5"/>
+    <path d="M0 690 C 300 580 520 820 840 700 S 1260 560 1440 650" fill="none" stroke="url(#bw1)" stroke-width="1.4" opacity=".32"/>
+    <path d="M0 760 C 260 680 560 880 900 770 S 1300 680 1440 730" fill="none" stroke="url(#bw1)" stroke-width="1" opacity=".22"/>
+    <path d="M0 180 C 300 80 620 280 980 150 S 1300 60 1440 120" fill="none" stroke="url(#bw1)" stroke-width="1.2" opacity=".18"/>
+  </svg>
+</div>
+
 <div id="authScreen" class="auth-wrap hidden">
-  <div class="auth-card">
-    <img src="icon.png" alt="Pulse">
-    <h1>Pulse</h1>
-    <p class="sub">Регистрация и вход по номеру телефона</p>
+  <svg class="auth-mount" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="mt1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8B5CF6" stop-opacity=".55"/><stop offset="1" stop-color="#0B0D17" stop-opacity="0"/></linearGradient></defs>
+    <path d="M0 200V128l46-44 36 28 64-72 70 84 50-42 62 62 72-56V200z" fill="url(#mt1)"/>
+    <path d="M0 128l46-44 36 28 64-72 70 84 50-42 62 62 72-56" fill="none" stroke="#A78BFA" stroke-width="1.2" opacity=".6"/>
+  </svg>
+  <div class="auth-card glass">
+    <svg class="logo-ring xl" aria-hidden="true"><use href="#kivo-ring"/></svg>
+    <h1 class="wordmark">KIVO</h1>
+    <p class="tagline">Общайся. Делись. Живи.</p>
+    <p class="sub">Регистрация и вход по коду из письма</p>
     <form id="authStep1">
       <div class="field"><label for="regName">Ваше имя</label><input id="regName" maxlength="30" placeholder="Иван Петров" autocomplete="name"></div>
       <div class="field"><label for="regPhone">Номер телефона</label><input id="regPhone" type="tel" maxlength="20" placeholder="+7 900 000-00-00" autocomplete="tel"></div>
       <div class="field"><label for="regEmail">Почта Google — на неё придёт код</label><input id="regEmail" type="email" maxlength="100" placeholder="name@gmail.com" autocomplete="email"></div>
       <div class="err" id="authErr"></div>
-      <button class="btn" id="sendCodeBtn">Получить код</button>
+      <button class="btn" id="sendCodeBtn">Получить код →</button>
     </form>
     <form id="authStep2" class="hidden">
       <div class="sent-to" id="sentTo"></div>
       <div class="field"><label for="regCode">Код из письма</label><input id="regCode" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code"></div>
       <div class="err" id="authErr2"></div>
-      <button class="btn" id="verifyBtn">Подтвердить</button>
+      <button class="btn" id="verifyBtn">Подтвердить →</button>
       <button class="link" type="button" id="backToStep1">← Изменить данные / отправить снова</button>
     </form>
   </div>
@@ -35,74 +103,122 @@
 
 <div id="appScreen" class="app hidden">
   <aside>
-    <div class="me-bar">
-      <div class="avatar md" id="meAvatar"></div>
-      <div class="who"><b id="meName"></b><span id="mePhone"></span></div>
-      <button class="icon-btn" id="newGroupBtn" title="Новая группа">👥</button>
-      <button class="icon-btn" id="newChatBtn" title="Новый чат">✎</button>
-      <button class="icon-btn" id="logoutBtn" title="Выйти">⏻</button>
+    <div class="top-bar">
+      <div class="brand">
+        <svg class="logo-ring" aria-hidden="true"><use href="#kivo-ring"/></svg>
+        <span class="wordmark sm">KIVO</span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="searchBtn" title="Поиск" aria-label="Поиск"><svg class="ic"><use href="#i-search"/></svg></button>
+        <div class="plus-wrap">
+          <button class="plus-btn" id="plusBtn" title="Новый чат или группа" aria-label="Новый чат или группа"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <div class="pop-menu hidden" id="plusMenu">
+            <button id="newChatBtn" title="Новый чат"><svg class="ic"><use href="#i-pencil"/></svg> Новый чат</button>
+            <button id="newGroupBtn" title="Новая группа"><svg class="ic"><use href="#i-users"/></svg> Новая группа</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="search-bar glass hidden" id="searchBar"><svg class="ic"><use href="#i-search"/></svg><input id="chatSearch" type="search" maxlength="60" placeholder="Поиск по чатам" autocomplete="off"></div>
+    <div class="filters" id="chatFilters">
+      <button class="pill active" data-filter="all">Все</button>
+      <button class="pill" data-filter="direct">Личные</button>
+      <button class="pill" data-filter="group">Группы</button>
     </div>
     <div class="list" id="chatList"></div>
+    <div class="sr-only" aria-hidden="true"><div class="avatar md" id="meAvatar"></div><span id="mePhone"></span></div>
   </aside>
   <main id="chat-pane">
     <div id="empty-state">
-      <img src="icon.png" alt="">
-      <div style="text-align:center"><b style="font-size:17px;color:#e9edef">Добро пожаловать в Pulse</b><br><span style="font-size:13px">Выберите чат слева или начните новый ✎</span></div>
+      <svg class="logo-ring xl" aria-hidden="true"><use href="#kivo-ring"/></svg>
+      <div style="text-align:center"><b class="wordmark" style="font-size:26px;display:inline-block;margin-bottom:8px">KIVO</b><br><b style="font-size:17px;color:#EDEBFF">Добро пожаловать в KIVO</b><br><span style="font-size:13px">Выберите чат слева или начните новый</span></div>
     </div>
     <div id="chat-view" class="hidden">
       <div class="chat-header">
-        <button class="icon-btn" id="backBtn" title="Назад">←</button>
-        <div class="avatar md" id="chAvatar"></div>
+        <button class="icon-btn" id="backBtn" title="Назад" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+        <div class="av-wrap"><div class="avatar md" id="chAvatar"></div><i class="online-dot hidden" id="chDot"></i></div>
         <div class="who"><b id="chName"></b><span id="chStatus"></span></div>
-        <button class="icon-btn hidden" id="groupSettingsBtn" title="Настройки группы">⚙️</button>
-        <button class="icon-btn" id="audioCallBtn" title="Аудиозвонок">📞</button>
-        <button class="icon-btn" id="videoCallBtn" title="Видеозвонок">🎥</button>
+        <button class="icon-btn hidden" id="groupSettingsBtn" title="Настройки группы" aria-label="Настройки группы"><svg class="ic"><use href="#i-gear"/></svg></button>
+        <button class="icon-btn" id="audioCallBtn" title="Аудиозвонок" aria-label="Аудиозвонок"><svg class="ic"><use href="#i-phone"/></svg></button>
+        <button class="icon-btn" id="videoCallBtn" title="Видеозвонок" aria-label="Видеозвонок"><svg class="ic"><use href="#i-video"/></svg></button>
       </div>
       <div id="messages"></div>
       <div id="progress" class="hidden"></div>
       <div class="bot-note hidden" id="botNote">Сообщения помощнику обрабатывает сторонний ИИ-сервис. Не отправляйте сюда пароли и личные данные.</div>
-      <div id="replyBar" class="reply-bar hidden"><span id="replyPreview"></span><button id="cancelReply" aria-label="Отменить ответ">×</button></div>
+      <div id="replyBar" class="reply-bar hidden"><span id="replyPreview"></span><button id="cancelReply" aria-label="Отменить ответ"><svg class="ic"><use href="#i-close"/></svg></button></div>
       <div class="input-bar">
-        <button class="icon-btn" id="attachBtn" title="Прикрепить">📎</button>
-        <input type="text" id="msgInput" maxlength="4000" placeholder="Сообщение…" autocomplete="off">
-        <button class="icon-btn" id="voiceBtn" title="Записать голосовое">🎙️</button>
-        <button class="send-btn" id="sendBtn" title="Отправить">➤</button>
-        <div class="attach-menu hidden" id="attachMenu">
-          <button data-act="media"><span class="mi">🖼️</span> Фото или видео</button>
-          <button data-act="file"><span class="mi">📄</span> Файл</button>
-          <button data-act="circle"><span class="mi">⭕</span> Кружок</button>
+        <button class="plus-btn" id="attachBtn" title="Прикрепить" aria-label="Прикрепить"><svg class="ic"><use href="#i-plus"/></svg></button>
+        <div class="input-wrap glass">
+          <input type="text" id="msgInput" maxlength="4000" placeholder="Сообщение…" autocomplete="off">
+          <button class="icon-btn" id="emojiBtn" type="button" title="Эмодзи" aria-label="Эмодзи"><svg class="ic"><use href="#i-smile"/></svg></button>
+          <button class="icon-btn" id="clipBtn" type="button" title="Прикрепить файл" aria-label="Прикрепить файл"><svg class="ic"><use href="#i-clip"/></svg></button>
         </div>
+        <button class="send-btn" id="voiceBtn" title="Записать голосовое" aria-label="Записать голосовое"><svg class="ic"><use href="#i-mic"/></svg></button>
+        <button class="send-btn hidden" id="sendBtn" title="Отправить" aria-label="Отправить"><svg class="ic"><use href="#i-send"/></svg></button>
+        <div class="attach-menu hidden" id="attachMenu">
+          <button data-act="media"><span class="mi"><svg class="ic"><use href="#i-image"/></svg></span> Фото или видео</button>
+          <button data-act="file"><span class="mi"><svg class="ic"><use href="#i-file"/></svg></span> Файл</button>
+          <button data-act="circle"><span class="mi"><svg class="ic"><use href="#i-circ"/></svg></span> Кружок</button>
+        </div>
+        <div class="emoji-panel glass hidden" id="emojiPanel"></div>
       </div>
     </div>
   </main>
+
   <section id="profileScreen" class="feature-screen hidden">
-    <div class="feature-header"><h2>Профиль</h2><span>Ваш аккаунт Pulse</span></div>
-    <div class="profile-card">
-      <div class="profile-avatar-wrap"><div class="avatar xl" id="profileAvatar"></div><label class="avatar-edit" for="avatarInput" title="Сменить фото">📷</label><input id="avatarInput" type="file" accept="image/*" class="hidden"></div>
-      <p class="muted">Фото профиля</p>
-      <div class="field"><label for="profileName">Имя</label><input id="profileName" maxlength="30" autocomplete="name"></div>
-      <div class="field"><label for="profileUsername">Никнейм</label><div class="username-input"><span>@</span><input id="profileUsername" maxlength="24" placeholder="username" autocapitalize="none"></div><small>3–24 символа: латиница, цифры и подчёркивание</small></div>
-      <div class="field"><label for="profileAbout">О себе</label><textarea id="profileAbout" maxlength="139" rows="3" placeholder="Расскажите немного о себе"></textarea></div>
-      <div class="account-info"><div><span>Телефон</span><b id="profilePhone"></b></div><div><span>Электронная почта</span><b id="profileEmail"></b></div></div>
-      <button class="btn" id="saveProfileBtn">Сохранить изменения</button>
-      <div class="err" id="profileErr"></div>
+    <div class="screen-top"><svg class="logo-ring" aria-hidden="true"><use href="#kivo-ring"/></svg><div><h2>Профиль</h2><span>Ваш аккаунт KIVO</span></div></div>
+    <div class="screen-body">
+      <div class="profile-hero">
+        <div class="profile-avatar-wrap"><div class="avatar xl" id="profileAvatar"></div><label class="avatar-edit" for="avatarInput" title="Сменить фото"><svg class="ic"><use href="#i-camera"/></svg></label><input id="avatarInput" type="file" accept="image/*" class="hidden"></div>
+        <h3 id="meName"></h3>
+        <div class="handle" id="profileHandle"></div>
+        <div class="about-pill hidden" id="profileAboutView"></div>
+      </div>
+      <div class="glass-card info-list">
+        <div class="info-row"><svg class="ic"><use href="#i-phone"/></svg><div><span>Телефон</span><b id="profilePhone"></b></div></div>
+        <div class="info-row"><svg class="ic"><use href="#i-chat"/></svg><div><span>Электронная почта</span><b id="profileEmail"></b></div></div>
+      </div>
+      <div class="glass-card edit-card">
+        <h4>Редактировать профиль</h4>
+        <div class="field"><label for="profileName">Имя</label><input id="profileName" maxlength="30" autocomplete="name"></div>
+        <div class="field"><label for="profileUsername">Никнейм</label><div class="username-input"><span>@</span><input id="profileUsername" maxlength="24" placeholder="username" autocapitalize="none"></div><small>3–24 символа: латиница, цифры и подчёркивание</small></div>
+        <div class="field"><label for="profileAbout">О себе</label><textarea id="profileAbout" maxlength="139" rows="3" placeholder="Расскажите немного о себе"></textarea></div>
+        <button class="btn" id="saveProfileBtn">Сохранить изменения</button>
+        <div class="err" id="profileErr"></div>
+      </div>
+      <div class="glass-card menu-list">
+        <button class="menu-item" data-soon><svg class="ic"><use href="#i-lock"/></svg><span>Конфиденциальность</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+        <button class="menu-item" data-soon><svg class="ic"><use href="#i-bell"/></svg><span>Уведомления</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+        <button class="menu-item" data-soon><svg class="ic"><use href="#i-db"/></svg><span>Данные и хранилище</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+        <button class="menu-item danger" id="logoutBtn" title="Выйти"><svg class="ic"><use href="#i-logout"/></svg><span>Выйти из аккаунта</span></button>
+      </div>
     </div>
   </section>
+
   <section id="statusesScreen" class="feature-screen hidden">
-    <div class="feature-header"><h2>Статусы</h2><span>Фото и видео исчезают через 24 часа</span></div>
-    <div class="status-compose" id="myStatusCompose"><div class="avatar md" id="statusMyAvatar"></div><div class="status-compose-text"><b>Мой статус</b><span>Поделитесь фото или коротким видео</span></div><button class="status-add" id="addStatusBtn" aria-label="Добавить статус">＋</button></div>
-    <input id="statusInput" type="file" accept="image/*,video/*" class="hidden">
-    <div id="statusList" class="status-list"></div>
-    <div id="statusEmpty" class="status-empty">Пока нет обновлений. Опубликуйте первый статус или дождитесь публикаций контактов.</div>
+    <div class="screen-top"><svg class="logo-ring" aria-hidden="true"><use href="#kivo-ring"/></svg><div><h2>Статусы</h2><span>Фото и видео исчезают через 24 часа</span></div></div>
+    <div class="screen-body">
+      <div class="status-compose glass-card" id="myStatusCompose">
+        <div class="av-wrap"><div class="avatar md" id="statusMyAvatar"></div><span class="plus-badge">+</span></div>
+        <div class="status-compose-text"><b>Мой статус</b><span>Добавить фото или видео…</span></div>
+        <button class="status-add" id="addStatusBtn" aria-label="Добавить статус"><svg class="ic"><use href="#i-camera"/></svg></button>
+      </div>
+      <input id="statusInput" type="file" accept="image/*,video/*" class="hidden">
+      <div class="section-title hidden" id="statusRibbonTitle">Последние обновления</div>
+      <div class="status-ribbon hidden" id="statusRibbon"></div>
+      <div id="statusList" class="status-list"></div>
+      <div id="statusEmpty" class="status-empty">Пока нет обновлений. Опубликуйте первый статус или дождитесь публикаций контактов.</div>
+    </div>
   </section>
+
   <nav class="bottom-nav" id="bottomNav" aria-label="Основная навигация">
-    <button class="nav-item active" data-tab="chats"><span>▤</span><b>Чаты</b></button>
-    <button class="nav-item" data-tab="statuses"><span>◉</span><b>Статусы</b></button>
-    <button class="nav-item" data-tab="profile"><span>●</span><b>Профиль</b></button>
+    <button class="nav-item active" data-tab="chats"><svg class="ic"><use href="#i-chat"/></svg><b>Чаты</b></button>
+    <button class="nav-item nav-center" data-tab="statuses"><span class="ring-orb"><svg aria-hidden="true"><use href="#kivo-ring"/></svg></span><b>Статусы</b></button>
+    <button class="nav-item" data-tab="profile"><svg class="ic"><use href="#i-user"/></svg><b>Профиль</b></button>
   </nav>
 </div>
 
-<div class="modal hidden" id="statusViewer"><div class="status-viewer-card"><button class="status-viewer-close" id="statusViewerClose">×</button><div class="status-viewer-owner" id="statusViewerOwner"></div><div id="statusViewerMedia"></div><div id="statusViewerCaption"></div><div class="status-viewer-views" id="statusViewerViews"></div></div></div>
+<div class="modal hidden" id="statusViewer"><div class="status-viewer-card"><button class="status-viewer-close" id="statusViewerClose" aria-label="Закрыть"><svg class="ic"><use href="#i-close"/></svg></button><div class="status-viewer-owner" id="statusViewerOwner"></div><div id="statusViewerMedia"></div><div id="statusViewerCaption"></div><div class="status-viewer-views" id="statusViewerViews"></div></div></div>
 <div class="modal hidden" id="statusCaptionModal"><div class="modal-card"><h2>Новый статус</h2><div id="statusPreview"></div><div class="field"><label for="statusCaption">Подпись (необязательно)</label><textarea id="statusCaption" maxlength="500" rows="3" placeholder="Добавьте подпись"></textarea></div><div class="row-btns"><button class="btn secondary" id="statusCancel">Отмена</button><button class="btn" id="statusPublish">Опубликовать</button></div></div></div>
 <div class="modal hidden" id="circleModal">
   <div class="modal-card" style="text-align:center">
@@ -122,7 +238,7 @@
     <h2 id="groupModalTitle">👥 Новая группа</h2>
     <div class="field"><label for="groupName">Название группы</label><input id="groupName" maxlength="40" placeholder="Например: Семья"></div>
     <div class="field"><label for="groupAvatarInput">Аватар группы</label><input id="groupAvatarInput" type="file" accept="image/*"><small class="muted">Необязательно, можно выбрать при редактировании.</small></div>
-    <label style="font-size:12px;color:#8696a0">Участники</label>
+    <label class="modal-label">Участники</label>
     <div id="groupContacts"></div>
     <div class="row-btns">
       <button class="btn secondary" id="groupCancel">Отмена</button>
