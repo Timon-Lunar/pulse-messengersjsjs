@@ -25,6 +25,7 @@ const MAX_FILE = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
 const USER_QUOTA = Number(env.USER_QUOTA_MB || 1024) * 1024 * 1024;
 const SMTP_READY = !!(env.SMTP_USER && env.SMTP_PASS);
 fs.mkdirSync(FILES, { recursive: true });
+const COLORS = ['#6366f1', '#8b5cf6', '#a855f7', '#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899'];
 /* ---------------- Хранилище ---------------- */
 const DB_FILE = path.join(DATA, 'db.json');
 const UPSTASH_URL = (env.UPSTASH_REDIS_REST_URL || '').trim();
