@@ -64,13 +64,7 @@ function flush() {
 const save = () => { if (!saveTimer) saveTimer = setTimeout(flush, 300); };
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
 
-function flush() {
-  clearTimeout(saveTimer); saveTimer = null;
-  fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
-  fs.renameSync(DB_FILE + '.tmp', DB_FILE);
-}
-const save = () => { if (!saveTimer) saveTimer = setTimeout(flush, 300); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
+
 
 /* ---------------- Вспомогательное ---------------- */
 const id = (n = 12) => crypto.randomBytes(n).toString('hex');
