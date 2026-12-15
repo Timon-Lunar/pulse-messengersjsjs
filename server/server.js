@@ -24,6 +24,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_FILE = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
 const USER_QUOTA = Number(env.USER_QUOTA_MB || 1024) * 1024 * 1024;
 const SMTP_READY = !!(env.SMTP_USER && env.SMTP_PASS);
+fs.mkdirSync(FILES, { recursive: true });
 /* ---------------- Хранилище ---------------- */
 const DB_FILE = path.join(DATA, 'db.json');
 const UPSTASH_URL = (env.UPSTASH_REDIS_REST_URL || '').trim();
