@@ -24,18 +24,46 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_FILE = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
 const USER_QUOTA = Number(env.USER_QUOTA_MB || 1024) * 1024 * 1024;
 const SMTP_READY = !!(env.SMTP_USER && env.SMTP_PASS);
-const DEV_SHOW_CODE = env.DEV_SHOW_CODE === '1';
-const BOT = 'bot';
-const COLORS = ['#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#009688', '#4caf50', '#ff9800', '#f44336'];
-fs.mkdirSync(FILES, { recursive: true });
-
-/* ---------------- Хранилище (JSON-файл) ---------------- */
+/* ---------------- Хранилище ---------------- */
 const DB_FILE = path.join(DATA, 'db.json');
-const db = fs.existsSync(DB_FILE)
+const UPSTASH_URL = (env.UPSTASH_REDIS_REST_URL || '').trim();
+const UPSTASH_TOKEN = (env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+let db = fs.existsSync(DB_FILE)
   ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
   : { users: {}, sessions: {}, chats: {}, files: {}, statuses: {}, seq: 0 };
-if (!db.statuses) db.statuses = {}; if (!db.files) db.files = {}; if (!db.users) db.users = {}; if (!db.chats) db.chats = {}; if (!db.sessions) db.sessions = {};
+if (!db.statuses) db.statuses = {};
+
+async function loadCloudDb() {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) return;
+  try {
+    const r = await fetch(UPSTASH_URL + '/get/kivo_db', {
+      headers: { Authorization: 'Bearer ' + UPSTASH_TOKEN }
+    });
+    const j = await r.json();
+    if (j && typeof j.result === 'string' && j.result.startsWith('{')) {
+      db = JSON.parse(j.result);
+      if (!db.statuses) db.statuses = {};
+      console.log('Облачная база Upstash: загружена');
+    }
+  } catch (e) { console.error('[Upstash load]', e.message); }
+}
+
 let saveTimer = null;
+function flush() {
+  clearTimeout(saveTimer); saveTimer = null;
+  fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
+  fs.renameSync(DB_FILE + '.tmp', DB_FILE);
+  if (UPSTASH_URL && UPSTASH_TOKEN) {
+    fetch(UPSTASH_URL + '/set/kivo_db', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + UPSTASH_TOKEN },
+      body: JSON.stringify(db)
+    }).catch(e => console.error('[Upstash save]', e.message));
+  }
+}
+const save = () => { if (!saveTimer) saveTimer = setTimeout(flush, 300); };
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
+
 function flush() {
   clearTimeout(saveTimer); saveTimer = null;
   fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
@@ -581,8 +609,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 10 * 60e3;
-server.listen(PORT, () => {
-  console.log(`Pulse запущен: http://localhost:${PORT}`);
-  console.log('Почта: ' + (SMTP_READY ? 'настроена' : DEV_SHOW_CODE ? 'тестовый режим, коды печатаются здесь' : 'НЕ настроена'));
-  console.log('ИИ-помощник: ' + (env.AI_API_KEY ? 'API подключён' : 'без ключа, отвечает по справке'));
+loadCloudDb().then(() => {
+  server.listen(PORT, () => {
+    console.log('Kivo запущен: http://localhost:' + PORT);
+    console.log('Почта: ' + (SMTP_READY ? 'настроена' : 'НЕ настроена'));
+    console.log('Upstash: ' + (UPSTASH_URL && UPSTASH_TOKEN ? 'подключён' : 'НЕ подключён'));
+  });
 });
+
