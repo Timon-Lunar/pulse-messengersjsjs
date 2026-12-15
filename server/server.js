@@ -1,4 +1,4 @@
-// Kivo — сервер мессенджера. Нужен только Node.js 20+, сторонних пакетов нет.
+// Pulse — сервер мессенджера. Нужен только Node.js 20+, сторонних пакетов нет.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,13 +7,14 @@ const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
 const { sendMail } = require('./mail');
 const { askAI } = require('./ai');
-/* ---------------- Настройки ---------------- /
+
+/* ---------------- Настройки ---------------- */
 const envFile = path.join(__dirname, '.env');
 if (fs.existsSync(envFile)) {
-for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
-const m = line.match(/^\s([A-Z0-9_]+)\s*=\s*(.?)\s$/);
-if (m && process.env[m] === undefined) process.env[m] = m.replace(/^(["'])(.*)\1$/, '$2');
-}
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
+  }
 }
 const env = process.env;
 const PORT = Number(env.PORT || 3000);
@@ -24,82 +25,25 @@ const MAX_FILE = Number(env.MAX_FILE_MB || 50) * 1024 * 1024;
 const USER_QUOTA = Number(env.USER_QUOTA_MB || 1024) * 1024 * 1024;
 const SMTP_READY = !!(env.SMTP_USER && env.SMTP_PASS);
 const DEV_SHOW_CODE = env.DEV_SHOW_CODE === '1';
-const UPSTASH_URL = (env.UPSTASH_REDIS_REST_URL || '').replace(//+$/, '');
-const UPSTASH_TOKEN = env.UPSTASH_REDIS_REST_TOKEN || '';
-const UPSTASH_READY = !!(UPSTASH_URL && UPSTASH_TOKEN);
 const BOT = 'bot';
 const COLORS = ['#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#009688', '#4caf50', '#ff9800', '#f44336'];
 fs.mkdirSync(FILES, { recursive: true });
-/* ---------------- Хранилище (Облачный Redis + локальный кэш) ---------------- */
+
+/* ---------------- Хранилище (JSON-файл) ---------------- */
 const DB_FILE = path.join(DATA, 'db.json');
-let db = fs.existsSync(DB_FILE)
-? JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
-: { users: {}, sessions: {}, chats: {}, files: {}, statuses: {}, seq: 0 };
-function ensureDbShape() {
-if (!db || typeof db !== 'object') db = {};
-if (!db.statuses) db.statuses = {};
-if (!db.files) db.files = {};
-if (!db.users) db.users = {};
-if (!db.chats) db.chats = {};
-if (!db.sessions) db.sessions = {};
-if (typeof db.seq !== 'number') db.seq = 0;
-}
-ensureDbShape();
-async function loadCloudDb() {
-if (!UPSTASH_READY) return;
-try {
-const res = await fetch(${UPSTASH_URL}/get/kivo_db, {
-headers: { Authorization: Bearer ${UPSTASH_TOKEN} }
-});
-if (!res.ok) throw new Error(HTTP ${res.status});
-const data = await res.json();
-if (data && typeof data.result === 'string' && data.result.startsWith('{')) {
-db = JSON.parse(data.result);
-ensureDbShape();
-fs.writeFileSync(DB_FILE, JSON.stringify(db), { mode: 0o600 });
-console.log('База данных успешно загружена из облака Upstash');
-} else {
-console.log('Облачная база Upstash пуста, создаём новую');
-}
-} catch (e) {
-console.error('[Upstash загрузка]', e.message);
-}
-}
+const db = fs.existsSync(DB_FILE)
+  ? JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
+  : { users: {}, sessions: {}, chats: {}, files: {}, statuses: {}, seq: 0 };
+if (!db.statuses) db.statuses = {}; if (!db.files) db.files = {}; if (!db.users) db.users = {}; if (!db.chats) db.chats = {}; if (!db.sessions) db.sessions = {};
 let saveTimer = null;
-let cloudSyncInFlight = false;
-let cloudSyncQueued = false;
-async function syncCloudDb() {
-if (!UPSTASH_READY) return;
-if (cloudSyncInFlight) { cloudSyncQueued = true; return; }
-cloudSyncInFlight = true;
-try {
-do {
-cloudSyncQueued = false;
-const payload = JSON.stringify(db);
-const res = await fetch(${UPSTASH_URL}/set/kivo_db, {
-method: 'POST',
-headers: {
-Authorization: Bearer ${UPSTASH_TOKEN},
-'Content-Type': 'text/plain; charset=utf-8'
-},
-body: payload
-});
-if (!res.ok) console.error('[Upstash сохранение]', res.status, await res.text());
-} while (cloudSyncQueued);
-} catch (e) {
-console.error('[Upstash сохранение]', e.message);
-} finally {
-cloudSyncInFlight = false;
-}
-}
 function flush() {
-clearTimeout(saveTimer); saveTimer = null;
-fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
-fs.renameSync(DB_FILE + '.tmp', DB_FILE);
-syncCloudDb();
+  clearTimeout(saveTimer); saveTimer = null;
+  fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
+  fs.renameSync(DB_FILE + '.tmp', DB_FILE);
 }
 const save = () => { if (!saveTimer) saveTimer = setTimeout(flush, 300); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { flush(); await syncCloudDb(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
+
 /* ---------------- Вспомогательное ---------------- */
 const id = (n = 12) => crypto.randomBytes(n).toString('hex');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -107,97 +51,104 @@ const has = (obj, key) => typeof key === 'string' && Object.hasOwn(obj, key);
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const bad = (message, status = 400) => { throw new HttpError(status, message); };
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
 const buckets = new Map();
 function limit(key, max, windowMs, message = 'Слишком много запросов, подождите немного') {
-const t = Date.now();
-const list = (buckets.get(key) || []).filter(x => t - x < windowMs);
-if (list.length >= max) bad(message, 429);
-list.push(t); buckets.set(key, list);
+  const t = Date.now();
+  const list = (buckets.get(key) || []).filter(x => t - x < windowMs);
+  if (list.length >= max) bad(message, 429);
+  list.push(t); buckets.set(key, list);
 }
 const clientIp = req => (env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
+
 function json(res, status, data, headers = {}) {
-res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
-res.end(JSON.stringify(data));
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+  res.end(JSON.stringify(data));
 }
 async function readJson(req, max = 64 * 1024) {
-if (!String(req.headers['content-type']).startsWith('application/json')) bad('Ожидается JSON', 415);
-const chunks = []; let size = 0;
-for await (const c of req) { size += c.length; if (size > max) bad('Слишком большой запрос', 413); chunks.push(c); }
-try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (v && typeof v === 'object') return v; } catch {}
-return bad('Некорректный JSON');
+  if (!String(req.headers['content-type']).startsWith('application/json')) bad('Ожидается JSON', 415);
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > max) bad('Слишком большой запрос', 413); chunks.push(c); }
+  try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (v && typeof v === 'object') return v; } catch {}
+  return bad('Некорректный JSON');
 }
+
 function normalizePhone(raw) {
-let d = String(raw ?? '').replace(/\D/g, '');
-if (d.length === 11 && d.startsWith('8') && !String(raw).trim().startsWith('+')) d = '7' + d.slice(1);
-if (d.length < 10 || d.length > 15) bad('Введите номер телефона полностью, с кодом страны');
-return '+' + d;
+  let d = String(raw ?? '').replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('8') && !String(raw).trim().startsWith('+')) d = '7' + d.slice(1);
+  if (d.length < 10 || d.length > 15) bad('Введите номер телефона полностью, с кодом страны');
+  return '+' + d;
 }
 function normalizeEmail(raw) {
-const e = String(raw ?? '').trim().toLowerCase();
-if (e.length > 100 || !/^[a-z0-9._%+-]+@[a-z0-9-]+(.[a-z0-9-]+)+$/.test(e)) bad('Проверьте адрес почты');
-if (env.ALLOW_ANY_EMAIL !== '1' && !/@(gmail|googlemail).com$/.test(e)) bad('Нужен адрес Google (@gmail.com)');
-return e;
+  const e = String(raw ?? '').trim().toLowerCase();
+  if (e.length > 100 || !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) bad('Проверьте адрес почты');
+  if (env.ALLOW_ANY_EMAIL !== '1' && !/@(gmail|googlemail)\.com$/.test(e)) bad('Нужен адрес Google (@gmail.com)');
+  return e;
 }
+// Номер и почта закрепляются друг за другом: чужой аккаунт нельзя открыть, указав только номер.
 function findAccount(phone, email) {
-const users = Object.values(db.users);
-const byPhone = users.find(u => u.phone === phone), byEmail = users.find(u => u.email === email);
-if (byPhone !== byEmail) bad('Этот номер или почта уже используются в другой паре. Введите те же данные, что при регистрации.', 409);
-return byPhone;
+  const users = Object.values(db.users);
+  const byPhone = users.find(u => u.phone === phone), byEmail = users.find(u => u.email === email);
+  if (byPhone !== byEmail) bad('Этот номер или почта уже используются в другой паре. Введите те же данные, что при регистрации.', 409);
+  return byPhone;
 }
+
 /* ---------------- Авторизация по коду на почту ---------------- */
 const pending = new Map();
 async function requestCode(req, res) {
-const body = await readJson(req);
-const name = clean(body.name, 30);
-if (name.length < 2) bad('Введите имя');
-const phone = normalizePhone(body.phone), email = normalizeEmail(body.email);
-findAccount(phone, email);
-if (!SMTP_READY && !DEV_SHOW_CODE) bad('На сервере не настроена отправка почты (SMTP_USER и SMTP_PASS в .env)', 503);
-limit('ip:' + clientIp(req), 15, 3600e3);
-limit('wait:' + email, 1, Number(env.CODE_COOLDOWN_SEC || 60) * 1000, 'Новый код можно запросить через минуту');
-limit('mail:' + email, 6, 3600e3);
-limit('mail-all', Number(env.MAIL_DAILY_LIMIT || 300), 86400e3, 'Достигнут дневной лимит писем');
-const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
-const requestId = id(24);
-if (SMTP_READY) {
-try {
-await sendMail({
-host: env.SMTP_HOST || 'smtp.gmail.com', port: Number(env.SMTP_PORT || 465),
-user: env.SMTP_USER, pass: env.SMTP_PASS.replace(/\s/g, ''), to: email,
-subject: 'Код входа в Kivo',
-text: Ваш код входа в Kivo: ${code}\n\nКод действует 10 минут. Никому его не сообщайте.\nЕсли вы не запрашивали код, просто удалите это письмо.
-});
-} catch (e) {
-console.error('[почта]', e.message);
-buckets.delete('wait:' + email);
-bad('Не удалось отправить письмо. Проверьте настройки почты на сервере.', 502);
+  const body = await readJson(req);
+  const name = clean(body.name, 30);
+  if (name.length < 2) bad('Введите имя');
+  const phone = normalizePhone(body.phone), email = normalizeEmail(body.email);
+  findAccount(phone, email);
+  if (!SMTP_READY && !DEV_SHOW_CODE) bad('На сервере не настроена отправка почты (SMTP_USER и SMTP_PASS в .env)', 503);
+  limit('ip:' + clientIp(req), 15, 3600e3);
+  limit('wait:' + email, 1, Number(env.CODE_COOLDOWN_SEC || 60) * 1000, 'Новый код можно запросить через минуту');
+  limit('mail:' + email, 6, 3600e3);
+  limit('mail-all', Number(env.MAIL_DAILY_LIMIT || 300), 86400e3, 'Достигнут дневной лимит писем');
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  const requestId = id(24);
+  if (SMTP_READY) {
+    try {
+      await sendMail({
+        host: env.SMTP_HOST || 'smtp.gmail.com', port: Number(env.SMTP_PORT || 465),
+        user: env.SMTP_USER, pass: env.SMTP_PASS.replace(/\s/g, ''), to: email,
+        subject: 'Код входа в Pulse',
+        text: `Ваш код входа в Pulse: ${code}\n\nКод действует 10 минут. Никому его не сообщайте.\nЕсли вы не запрашивали код, просто удалите это письмо.`
+      });
+    } catch (e) {
+      console.error('[почта]', e.message);
+      buckets.delete('wait:' + email);
+      bad('Не удалось отправить письмо. Проверьте настройки почты на сервере.', 502);
+    }
+  } else console.log(`[DEV] Код для ${email}: ${code}`);
+  for (const [k, p] of pending) if (p.email === email || p.expires < Date.now()) pending.delete(k);
+  pending.set(requestId, { name, phone, email, hash: sha(requestId + code), tries: 0, expires: Date.now() + 600e3 });
+  json(res, 200, { requestId, sentTo: email, dev: !SMTP_READY });
 }
-} else console.log([DEV] Код для ${email}: ${code});
-for (const [k, p] of pending) if (p.email === email || p.expires < Date.now()) pending.delete(k);
-pending.set(requestId, { name, phone, email, hash: sha(requestId + code), tries: 0, expires: Date.now() + 600e3 });
-json(res, 200, { requestId, sentTo: email, dev: !SMTP_READY });
-}
-const cookie = (req, value, age) => sid=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age} +
-(req.headers['x-forwarded-proto'] === 'https' || env.COOKIE_SECURE === '1' ? '; Secure' : '');
+
+const cookie = (req, value, age) => `sid=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}` +
+  (req.headers['x-forwarded-proto'] === 'https' || env.COOKIE_SECURE === '1' ? '; Secure' : '');
+
 async function verifyCode(req, res) {
-const body = await readJson(req);
-limit('verify:' + clientIp(req), 40, 600e3);
-const p = pending.get(String(body.requestId));
-if (!p || p.expires < Date.now()) bad('Код устарел, запросите новый');
-if (sha(String(body.requestId) + String(body.code).trim()) !== p.hash) {
-if (++p.tries >= 5) { pending.delete(String(body.requestId)); bad('Слишком много попыток, запросите новый код'); }
-bad('Неверный код');
-}
-pending.delete(String(body.requestId));
-let user = findAccount(p.phone, p.email);
-if (!user) {
-const uid = id();
-user = db.users[uid] = { id: uid, name: p.name, phone: p.phone, email: p.email, color: COLORS[crypto.randomInt(COLORS.length)] };
-const chatId = id();
-db.chats[chatId] = { id: chatId, type: 'bot', members: [uid], messages: [], read: {} };
-addMessage(db.chats[chatId], BOT, 'text', { text: Привет, ${user.name}! Я помощник Kivo 🤖\nСпросите, как начать чат, отправить файл или позвонить по видео. });
-} else user.name = p.name;
-const token = id(32);
+  const body = await readJson(req);
+  limit('verify:' + clientIp(req), 40, 600e3);
+  const p = pending.get(String(body.requestId));
+  if (!p || p.expires < Date.now()) bad('Код устарел, запросите новый');
+  if (sha(String(body.requestId) + String(body.code).trim()) !== p.hash) {
+    if (++p.tries >= 5) { pending.delete(String(body.requestId)); bad('Слишком много попыток, запросите новый код'); }
+    bad('Неверный код');
+  }
+  pending.delete(String(body.requestId));
+  let user = findAccount(p.phone, p.email);
+  if (!user) {
+    const uid = id();
+    user = db.users[uid] = { id: uid, name: p.name, phone: p.phone, email: p.email, color: COLORS[crypto.randomInt(COLORS.length)] };
+    const chatId = id();
+    db.chats[chatId] = { id: chatId, type: 'bot', members: [uid], messages: [], read: {} };
+    addMessage(db.chats[chatId], BOT, 'text', { text: `Привет, ${user.name}! Я помощник Pulse 🤖\nСпросите, как начать чат, отправить файл или позвонить по видео.` });
+  } else user.name = p.name;
+  const token = id(32);
   db.sessions[sha(token)] = { userId: user.id, expires: Date.now() + 90 * 86400e3 };
   save();
   json(res, 200, { ok: true }, { 'set-cookie': cookie(req, token, 90 * 86400) });
@@ -211,7 +162,7 @@ function auth(req) {
 }
 
 /* ---------------- События в реальном времени (SSE) ---------------- */
-const streams = new Map();
+const streams = new Map(); // userId -> Set<res>
 const online = uid => streams.has(uid);
 function emit(uid, event, data, exceptClient) {
   for (const r of streams.get(uid) || []) if (r.clientId !== exceptClient || !exceptClient) r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -277,6 +228,7 @@ const directBetween = (a, b) => Object.values(db.chats).find(c => c.type === 'di
 
 const botQueue = new Map();
 function botReply(chat) {
+  // ответы идут строго по очереди внутри одного чата
   const next = (botQueue.get(chat.id) || Promise.resolve()).then(async () => {
     const uid = chat.members[0];
     emit(uid, 'typing', { chatId: chat.id, userId: BOT });
@@ -297,13 +249,13 @@ function botReply(chat) {
 }
 
 /* ---------------- Профили и статусы ---------------- */
-const STATUS_TTL = 24 * 60 * 60 * 1000;
+const STATUS_TTL = 24 *  60 * 60 * 1000;
 function activeStatuses(viewerId) {
   const now = Date.now();
   for (const [sid, status] of Object.entries(db.statuses || {})) {
     if (status.expiresAt <= now) delete db.statuses[sid];
   }
-  return Object.values(db.statuses || {}).filter(s => {
+  const result = Object.values(db.statuses || {}).filter(s => {
     const owner = db.users[s.userId];
     return owner && (s.userId === viewerId || contactsOf(viewerId).has(s.userId));
   }).sort((a, b) => a.createdAt - b.createdAt).map(s => ({
@@ -311,6 +263,7 @@ function activeStatuses(viewerId) {
     expiresAt: s.expiresAt, file: s.file, views: s.views.length,
     viewed: s.views.includes(viewerId), viewers: s.userId === viewerId ? s.views : undefined
   }));
+  return result;
 }
 function fileForOwner(fileId, userId) {
   if (!has(db.files, fileId) || db.files[fileId].owner !== userId) bad('Файл не найден', 404);
@@ -377,8 +330,6 @@ function download(req, res, user, fileId, forceSave) {
   const f = db.files[fileId];
   const allowed = f.owner === user.id || Object.values(db.users).some(u => u.avatarId === fileId && (u.id === user.id || contactsOf(user.id).has(u.id))) || Object.values(db.chats).some(c => c.members.includes(user.id) && c.avatarId === fileId) || Object.values(db.statuses || {}).some(s => s.file?.id === fileId && (s.userId === user.id || contactsOf(user.id).has(s.userId))) || Object.values(db.chats).some(c => c.members.includes(user.id) && c.messages.some(m => m.file?.id === fileId));
   if (!allowed) bad('Файл не найден', 404);
-  const filePath = path.join(FILES, fileId);
-  if (!fs.existsSync(filePath)) bad('Файл не найден на сервере', 404);
   const inline = !forceSave && INLINE.test(f.mime);
   const headers = {
     'content-type': inline ? f.mime : 'application/octet-stream',
@@ -396,13 +347,13 @@ function download(req, res, user, fileId, forceSave) {
   }
   headers['content-length'] = end - start + 1;
   res.writeHead(status, headers);
-  pipeline(fs.createReadStream(filePath, { start, end }), res).catch(() => {});
+  pipeline(fs.createReadStream(path.join(FILES, fileId), { start, end }), res).catch(() => {});
 }
 
 /* ---------------- Звонки: передача сигналов WebRTC ---------------- */
 const calls = new Map();
 function iceServers() {
-  const list = [{ urls: env.STUN_URL || 'stun:https://google.com' }];
+  const list = [{ urls: env.STUN_URL || 'stun:stun.l.google.com:19302' }];
   if (env.TURN_URL) list.push({ urls: env.TURN_URL.split(','), username: env.TURN_USER, credential: env.TURN_PASS });
   return list;
 }
@@ -452,6 +403,7 @@ async function signal(req, res, user) {
 /* ---------------- Маршруты API ---------------- */
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname;
+  // защита от запросов с чужих сайтов
   if (req.method !== 'GET' && req.headers['x-pulse'] !== '1') bad('Запрещено', 403);
   if (route === 'POST /api/auth/request') return requestCode(req, res);
   if (route === 'POST /api/auth/verify') return verifyCode(req, res);
@@ -488,7 +440,7 @@ async function api(req, res, url) {
     const peer = lookup.startsWith('@')
       ? Object.values(db.users).find(u => String(u.username || '').toLowerCase() === lookup.slice(1).toLowerCase())
       : Object.values(db.users).find(u => u.phone === normalizePhone(lookup));
-    if (!peer) bad('Этот номер ещё не зарегистрирован в Kivo', 404);
+    if (!peer) bad('Этот номер ещё не зарегистрирован в Pulse', 404);
     if (peer.id === user.id) bad('Это ваш номер');
     let chat = directBetween(user.id, peer.id);
     if (!chat) { const cid = id(); chat = db.chats[cid] = { id: cid, type: 'direct', members: [user.id, peer.id], messages: [], read: {} }; announceChat(chat); }
@@ -629,13 +581,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 10 * 60e3;
-
-(async () => {
-  await loadCloudDb();
-  server.listen(PORT, () => {
-    console.log(`Kivo запущен: http://localhost:${PORT}`);
-    console.log('Почта: ' + (SMTP_READY ? 'настроена' : DEV_SHOW_CODE ? 'тестовый режим, коды печатаются здесь' : 'НЕ настроена'));
-    console.log('Облачная база Upstash: ' + (UPSTASH_READY ? 'подключена' : 'НЕ настроена (локальный диск)'));
-    console.log('ИИ-помощник: ' + (env.AI_API_KEY ? 'API подключён' : 'без ключа, отвечает по справке'));
-  });
-})();
+server.listen(PORT, () => {
+  console.log(`Pulse запущен: http://localhost:${PORT}`);
+  console.log('Почта: ' + (SMTP_READY ? 'настроена' : DEV_SHOW_CODE ? 'тестовый режим, коды печатаются здесь' : 'НЕ настроена'));
+  console.log('ИИ-помощник: ' + (env.AI_API_KEY ? 'API подключён' : 'без ключа, отвечает по справке'));
+});
